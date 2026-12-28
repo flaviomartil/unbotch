@@ -99,6 +99,17 @@ checksum; add `-s -- --global` after `sh` for `/usr/local/bin`):
 
     curl -fsSL https://raw.githubusercontent.com/pritam-ago/unbotch/main/install.sh | sh
 
+To check `install.sh` itself before running it, download it and `SHA256SUMS` from the
+latest release, verify the checksum, then run it:
+
+    curl -fsSLO https://github.com/pritam-ago/unbotch/releases/latest/download/install.sh
+    curl -fsSLO https://github.com/pritam-ago/unbotch/releases/latest/download/SHA256SUMS
+    sha256sum -c --ignore-missing SHA256SUMS
+    sh install.sh
+
+On macOS, where `sha256sum` is usually not installed, check the hash with
+`shasum -a 256 install.sh` and compare it with the `install.sh` line in `SHA256SUMS`.
+
 Or, on any system, no Go needed, pick the file for your computer:
 
 | Your computer | Download |
@@ -115,6 +126,10 @@ that folder and run `.\unbotch -v` (Windows) or `./unbotch -v`. The file isn't
 signed, so Windows may warn you and macOS may block it. The
 [website](https://pritam-ago.github.io/unbotch/#install) has the steps for each
 system, and how to put it on your PATH.
+
+To check a binary download by hand, compare its hash with the line in the
+release's `SHA256SUMS`: run `sha256sum <file>` on Linux, `shasum -a 256 <file>`
+on macOS, or `Get-FileHash <file> -Algorithm SHA256` in PowerShell on Windows.
 
 Or with Go 1.22+:
 
