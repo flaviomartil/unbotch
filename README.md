@@ -5,7 +5,7 @@ in one line and fixes the setup. No LLM inside, nothing sent anywhere.
 
 ![unbotch up on a project with no .env: it offers to create one, installs both parts, starts the server, then the client](docs/demo.gif)
 
-**[Website](https://pritam-ago.github.io/unbotch/)** · ![tests](https://github.com/pritam-ago/unbotch/actions/workflows/test.yml/badge.svg) · [![release](https://img.shields.io/github/v/release/pritam-ago/unbotch)](https://github.com/pritam-ago/unbotch/releases/latest)
+**[Website](https://unbotch.dev/)** · ![tests](https://github.com/pritam-ago/unbotch/actions/workflows/test.yml/badge.svg) · [![release](https://img.shields.io/github/v/release/pritam-ago/unbotch)](https://github.com/pritam-ago/unbotch/releases/latest)
 
 When something breaks, it checks before it says why. Here another program holds the port
 (real output, Windows):
@@ -131,8 +131,8 @@ may block it. The steps for each system are below.
 **Windows**, with the .zip:
 
 1. Right-click the .zip and choose **Extract All**.
-2. Open the new folder, then the `unbotch-v0.9.0-windows-amd64` folder inside it (`arm64` on ARM). Right-click an empty spot there and choose **Open in Terminal**.
-3. Run `.\unbotch -v`. It answers `unbotch 0.9.0`.
+2. Open the new folder, then the `unbotch-v0.11.0-windows-amd64` folder inside it (`arm64` on ARM). Right-click an empty spot there and choose **Open in Terminal**.
+3. Run `.\unbotch -v`. It answers `unbotch 0.11.0`.
 
 To run it from any folder, paste this in the same terminal, then open a new one and run `unbotch -v`:
 
@@ -145,7 +145,7 @@ Windows may warn you, because the file isn't signed.
 
 1. Double-click the .tar.gz in Downloads. That only unpacks it (Safari may have done it already).
 2. Open **Terminal**, type `cd` and a space, drag the new folder into the window and press Return.
-3. Run `./unbotch -v`. It answers `unbotch 0.9.0`.
+3. Run `./unbotch -v`. It answers `unbotch 0.11.0`.
 
 If macOS blocks it, because the file isn't signed: click Done. Open System Settings › Privacy &
 Security, scroll down to Security and click **Open Anyway** (it's there for about an hour), then
@@ -159,7 +159,7 @@ To run it from any folder:
 
 1. Right-click the .tar.gz and choose **Extract Here**, or run `tar -xzf unbotch-*.tar.gz`.
 2. Open a terminal in the new folder, or `cd` into it.
-3. Run `./unbotch -v`. It answers `unbotch 0.9.0`.
+3. Run `./unbotch -v`. It answers `unbotch 0.11.0`.
 
 To run it from any folder:
 
@@ -173,7 +173,7 @@ Or with Go 1.22+:
 
     go install github.com/pritam-ago/unbotch@latest
 
-Status: early. The latest release is 0.9.0: [release notes and checksums](https://github.com/pritam-ago/unbotch/releases/latest).
+Status: early. The latest release is 0.11.0: [release notes and checksums](https://github.com/pritam-ago/unbotch/releases/latest).
 
 ## Main commands
 
@@ -188,6 +188,18 @@ Status: early. The latest release is 0.9.0: [release notes and checksums](https:
 
 `-y` applies fixes that change only this run, like a port or a variable, without asking (installs still ask); `-n` only diagnoses. `--learn` is beginner mode: it
 adds a plain line for each word that may be new, like PATH, a port or a lockfile.
+
+## Use it with a coding agent
+
+`unbotch --json <command>` runs a command, applies no fix, and prints the cause, the line,
+what it checked and the fix as a few lines of JSON instead of the whole log. unbotch has no AI in
+it: the agent uses it as a tool, and does the fixing under its own permission questions.
+
+[skills/unbotch/SKILL.md](skills/unbotch/SKILL.md) tells the agent when to do that. Put that one
+file in your project, or in your home folder for every project:
+
+    .claude/skills/unbotch/SKILL.md     Claude Code, and Cursor reads it too
+    .agents/skills/unbotch/SKILL.md     Cursor and other agents
 
 ## Use it in CI
 
@@ -205,8 +217,8 @@ not a failing test. It runs on Linux and macOS runners.
 ## What it fixes
 
 Packages declared but not installed, a `.env` nothing loaded, a busy port, the
-wrong Python, missing linker flags, steps like `npm rebuild`. For Python,
-JavaScript, TypeScript, Go, Java, C, C++ and basic Rust.
+wrong Python, missing linker flags, steps like `npm rebuild`. Most of its fixes are for
+Python, JavaScript, TypeScript, Go, Java, C and C++; for the other languages it mostly explains.
 
 ## What it covers
 
@@ -215,12 +227,22 @@ JavaScript, TypeScript, Go, Java, C, C++ and basic Rust.
 | JavaScript, TypeScript | Yes, most rules | Next.js, Vite, Create React App, Express, NestJS, Fastify, Koa, Angular, Vue, Nuxt, Svelte, Gatsby; npm, yarn, pnpm, Bun | Yes |
 | Go | Yes, most rules | Main packages and the services they use | Yes |
 | Python | Yes | Django, FastAPI, Flask; pip, uv, Poetry, Pipenv | Yes |
-| Java, Kotlin | Some | Maven, Gradle, Spring Boot | Yes |
-| C, C++ | Crashes and builds | CMake, a Makefile run target | Not yet |
+| Java, Kotlin | Some | Maven, Gradle, Spring Boot, Ktor | Yes |
+| C, C++ | Crashes, builds, missing libraries | CMake, Meson, autotools, make | Yes |
 | Rust | Compile errors, a missing linker or OpenSSL, an old Rust | Cargo | Yes |
 | Ruby | Bundler, Rails start-up, common crashes | Rails, Sinatra, Rack, Jekyll | Yes |
 | PHP | Composer, Laravel start-up, missing extensions | Laravel, `public/index.php`, `index.php` | Yes |
 | C#, F# (.NET) | Compile errors, NuGet, a missing SDK or runtime, start-up crashes | ASP.NET Core, Blazor, Aspire, console apps | Yes |
+| Elixir | Mix and Hex, start-up settings, common crashes | Phoenix, umbrella projects, Mix apps | Yes |
+| Dart, Flutter | pub, compile errors, common crashes | Flutter, Dart Frog, Shelf, Jaspr | Yes |
+| Scala | sbt, compile errors, common crashes, Java's too | Play, http4s, sbt and Scala CLI apps | Yes |
+| Swift | Package.swift, compile errors, common crashes | Vapor, Hummingbird, command-line tools | Yes |
+| Clojure | Compile errors, a missing library, Java's crashes | Leiningen, deps.edn aliases, Ring | Yes |
+| Haskell | Compile errors, common crashes | Stack, Cabal, Yesod | Yes |
+| Zig | Compile errors, panics | build.zig's run and test steps | Yes |
+| Perl | Missing modules, common crashes | Mojolicious, Dancer, PSGI apps | Yes |
+| Lua | Missing modules, common crashes | LÖVE, Lapis | Yes |
+| R | Missing packages, common errors | Shiny, Plumber, renv | Yes |
 | Deno | Not yet | Not yet | Not yet |
 
 Services `unbotch up` can start in a container of its own: MongoDB, PostgreSQL, MySQL, Redis,
@@ -239,9 +261,9 @@ an error, it shows the first error line, and what changed since the program last
 worked (packages, tool versions, .env names, commits), as facts, not a guess.
 
 How often is it right? On [100 common setup problems](docs/problems.md): of 62 its
-rules were written for, it fixed or explained 59, and was wrong once. Of 28 held
-back, scored before any rule was written for them, it fixed or explained only 13,
-and was wrong 3 times. Three of those have rules now, so that set no longer shows
+rules were written for, 0.11.0 fixes or explains 61, and is wrong on none. 28 were held
+back and scored before any rule was written for them: it fixed or explained only 10,
+and was wrong 3 times. Ten of those get a better answer now, so that set no longer shows
 how it does on problems it hasn't seen. Some problems were caused for real; most
 replay the real error text, and "explained" means the answer had a word a right
 answer needs, not that a person judged it.
@@ -258,11 +280,11 @@ answer needs, not that a person judged it.
   you can do. A command it suggests that could replace one carries a warning
   saying what would be lost. When it ends, it stops what it started and nothing
   else.
-- Run parts that aren't Node, Go, Python, Java, Rust, Ruby, PHP or .NET with `unbotch up`.
+- Run Deno parts with `unbotch up`, or a language that isn't in the table above.
 - Always read a project right: on 30 public projects it had never seen, its plan
   was fully right for 13. With 30 projects, the true rate could be anywhere from
-  27% to 61%. On 36 harder ones (larger, or in Ruby, PHP and
-  .NET) it was fully right for 6, before the fixes that followed.
+  27% to 61%. On 36 harder ones (10 larger, 10 in Ruby and PHP, 10 in
+  .NET, 6 mixed) it was fully right for 6, before the fixes that followed.
 - Notice a wrong answer, or recognise every error. It never edits your code.
 
 ## How it works
@@ -281,7 +303,7 @@ with the error text, and it can become a rule.
 - [Reference](docs/reference.md): everything in detail
 - [How it works](docs/how-it-works.md): a tour of the code
 - [Scores](docs/scores/README.md): 30 plans and three runs on real projects, judged
-- [Problems](docs/problems.md): 100 common setup problems, and what unbotch does
+- [Problems](docs/problems.md): 100 common setup problems and 30 found in real projects, and what unbotch does
 - [Contributing](CONTRIBUTING.md): adding a rule
 - [Changelog](CHANGELOG.md): what changed in each release
 - [Security](SECURITY.md): reporting a problem privately

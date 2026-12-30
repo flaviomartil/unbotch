@@ -51,6 +51,8 @@ var rubyPHPPlans = []struct {
 	{"rails with a database gem and no database.yml", map[string]string{"Gemfile": "gem 'rails'\ngem 'pg'\n", "config/application.rb": "", "bin/rails": ""}, []string{"needs postgres"}, nil},
 	{"laravel's database from its config", map[string]string{"composer.json": `{"require":{"laravel/framework":"^12"}}`, "artisan": "", ".env.example": "APP_KEY=\nDB_HOST=localhost\n",
 		"config/database.php": "<?php\nreturn [\n    'default' => env('DB_CONNECTION', 'mysql'),\n];\n"}, []string{"needs mysql"}, nil},
+	{"laravel 5 has no artisan test", map[string]string{"composer.json": `{"require":{"laravel/framework":"5.5.*"},"require-dev":{"phpunit/phpunit":"~6.0"}}`, "artisan": "", "tests/x.php": ""}, []string{"test php vendor/bin/phpunit"}, []string{"artisan test"}},
+	{"pest", map[string]string{"composer.json": `{"require-dev":{"pestphp/pest":"^4"}}`, "public/index.php": "", "phpunit.xml": ""}, []string{"test php vendor/bin/pest"}, nil},
 	{"phpunit.dist.xml", map[string]string{"composer.json": `{"require-dev":{"phpunit/phpunit":"^12"}}`, "public/index.php": "", "phpunit.dist.xml": ""}, []string{"test php vendor/bin/phpunit"}, nil},
 	{"an index.php deep in a node project isn't a part", map[string]string{"package.json": `{"name":"n","scripts":{"dev":"node a.js"}}`, "docs/old/index.php": ""}, nil, []string{"php"}},
 }

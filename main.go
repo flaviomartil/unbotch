@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pritam-ago/unbotch/internal/checks"
 	"github.com/pritam-ago/unbotch/internal/doctor"
@@ -22,7 +23,7 @@ import (
 	"github.com/pritam-ago/unbotch/internal/up"
 )
 
-const version = "0.9.0"
+const version = "0.11.0"
 
 const usage = `unbotch - run it, find out why it failed, fix the setup, run it again
 
@@ -50,6 +51,9 @@ const usage = `unbotch - run it, find out why it failed, fix the setup, run it a
 Options (put them first):
   -y    apply fixes that change only this run (installs and others still ask)
   -n    only diagnose, never change anything
+  --json  only diagnose, and print it as JSON instead of the output: for scripts and
+        coding agents (also: explain --json, doctor --json). It stops a server once it
+        is up, and anything after 100s: --timeout 10m gives it longer
   --learn  beginner mode: a plain line for each new word, like PATH,
         port or lockfile (or set UNBOTCH_LEARN=1)
   -h    help        -v  version
@@ -57,6 +61,8 @@ Options (put them first):
 
 func main() {
 	var o checks.Options
+	asJSON := false
+	var limit time.Duration
 	args := os.Args[1:]
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		switch args[0] {
@@ -64,6 +70,18 @@ func main() {
 			o.Yes = true
 		case "-n", "--dry-run":
 			o.Dry = true
+		case "--json":
+			asJSON = true
+		case "--timeout":
+			var err error
+			if len(args) > 1 {
+				limit, err = time.ParseDuration(args[1])
+				args = args[1:]
+			}
+			if err != nil || limit <= 0 {
+				fmt.Fprintln(os.Stderr, "usage: unbotch --json --timeout 10m <command>")
+				os.Exit(2)
+			}
 		case "--learn":
 			learn.On = true
 		case "-v", "--version":
@@ -83,6 +101,19 @@ func main() {
 			os.Exit(2)
 		}
 		args = args[1:]
+	}
+	if limit > 0 && !asJSON {
+		fmt.Fprintln(os.Stderr, "--timeout goes with --json: without it, stop the program with Ctrl+C")
+		os.Exit(2)
+	}
+	if asJSON && len(args) > 0 {
+		switch args[0] {
+		case "doctor", "explain":
+			args = append([]string{args[0], "--json"}, args[1:]...)
+		case "port", "setup", "services", "up", "plan", "init", "report":
+			fmt.Fprintf(os.Stderr, "unbotch %s has no --json. It works with a command to run, explain and doctor.\n", args[0])
+			os.Exit(2)
+		}
 	}
 	if len(args) == 2 && args[0] == "port" {
 		p, err := strconv.Atoi(args[1])
@@ -164,7 +195,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, term.Red("unbotch: ")+err.Error())
 		os.Exit(2)
 	}
-	code := run.Loop(t, o)
+	var code int
+	if asJSON {
+		t.Limit = limit
+		code = run.JSON(t, args, version)
+	} else {
+		code = run.Loop(t, o)
+	}
 	t.Cleanup()
 	os.Exit(code)
 }

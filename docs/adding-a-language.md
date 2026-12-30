@@ -31,6 +31,9 @@ quiet, and its page on the site. A new language puts its rules in its own file,
 language's case in `Diagnose`. Its test cases go in `more_rules_test.go`, with
 `lang` set to the new name.
 
+For errors that need only the right words, and nothing looked up on the machine, add a line to
+the table in `internal/rules/morelangs.go` instead: the pattern, the cause and what to try.
+
 Start with the errors a newcomer hits before their code even runs: the tool isn't
 installed, the wrong version, a package not installed, a port taken, a service not
 running. Those are where checking the machine helps most.
@@ -54,8 +57,8 @@ against a project's README, on projects chosen before any scan.
 ## 4. up
 
 `partKind` in `internal/up/languages.go` decides from the run command whether `unbotch up`
-can start a part. Today that's Node (including Bun), Go, Python, Java and Rust, and every
-other part is skipped with a note. Adding a kind to `kindOf` is the small part. The rest is what `up` does
+can start a part, and a part it doesn't know is skipped with a note. Adding a kind to `kindOf`
+is the small part. The rest is what `up` does
 before the run command for that kind:
 
 - check the tool is installed (`upcheck.go`, where Node has its own check);

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/pritam-ago/unbotch/internal/checks"
 )
@@ -23,6 +24,8 @@ type Target struct {
 	SeenPorts []int           // where the program listened, as the watcher saw
 	Yes       bool            // -y: safe fixes found while it runs may stop and restart it
 	Tried     map[string]bool // fixes already applied: not worth stopping it again for
+	Probe     bool            // --json: stop it once it has shown enough
+	Limit     time.Duration   // under Probe, how long it may run: 0 is the usual limit
 	AllOut    bool            // keep stdout too, whatever the tool: unbotch report, where go test and pytest print failures there
 
 	Runner func(*Target) *Result // tests replace running the program
@@ -39,6 +42,7 @@ type Result struct {
 	Py          *PyCrash
 	Live        *checks.Diagnosis // a problem with a fix, found while it ran
 	Restart     bool              // we stopped it to apply live's fix
+	Limited     bool              // --json stopped it because it ran too long
 	inCode      map[string]bool   // environment variables looked for in the code, and whether they're there
 }
 
@@ -127,7 +131,8 @@ func Finish(c *exec.Cmd, err error, buf *checks.Tail, building bool) *Result {
 var runners = map[string]bool{"node": true, "nodejs": true, "py": true, "java": true, "javaw": true, "deno": true,
 	"bun": true, "ruby": true, "php": true, "dotnet": true, "perl": true, "npm": true, "npx": true, "yarn": true,
 	"pnpm": true, "tsx": true, "nodemon": true, "flask": true, "uvicorn": true, "gunicorn": true, "cargo": true,
-	"mvn": true, "gradle": true, "make": true}
+	"mix": true, "elixir": true, "iex": true, "dart": true, "flutter": true, "sbt": true, "scala": true, "scala-cli": true, "swift": true, "zig": true, "stack": true, "cabal": true, "runghc": true,
+	"lein": true, "clojure": true, "clj": true, "morbo": true, "plackup": true, "lapis": true, "Rscript": true, "rscript": true, "mvn": true, "gradle": true, "make": true}
 
 // progNames gives the names the program's process can have, or nil when that proves nothing.
 func (t *Target) progNames() []string {

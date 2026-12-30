@@ -96,7 +96,7 @@ func UpCommand(args []string, o checks.Options) int {
 			getReady(u)
 			parts = append(parts, u)
 		} else {
-			term.Say(term.Dim(p.Name + ": skipped, unbotch up runs Node, Go, Python, Java, Rust, Ruby, PHP and .NET parts only"))
+			term.Say(term.Dim(p.Name + ": skipped, unbotch up doesn't know how to start this kind of part"))
 		}
 	}
 	for _, n := range only {
@@ -117,6 +117,7 @@ func UpCommand(args []string, o checks.Options) int {
 		term.Say(term.Red("unbotch up: ") + "nothing to run here. unbotch plan shows what I found")
 		return 2
 	}
+	inTurn(parts)
 	parts, err := upOrder(parts)
 	if err != nil {
 		term.Say(term.Red("unbotch up: ") + err.Error())

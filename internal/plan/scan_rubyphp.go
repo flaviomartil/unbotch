@@ -130,6 +130,9 @@ func scanPHP(root, dir string) ([]*Part, bool) {
 		p.guess("setup", "Laravel's app key and migrations")
 		if ExistsIn(root, dir, "tests") {
 			p.Test = "php artisan test"
+			if m := checks.Find(`"laravel/framework"\s*:\s*"[^\d"]*(\d+)`, composer); m != nil && checks.Atoi(m[1]) < 7 {
+				p.Test = "php vendor/bin/phpunit" // artisan test came with Laravel 7
+			}
 			p.guess("test", "a tests folder")
 		}
 		if f, l, m := GrepIn(root, dir, 3, []string{".php"}, regexp.MustCompile(`^\s*'default'\s*=>\s*env\('DB_CONNECTION',\s*'(\w+)'\)`)); f != "" && !laravelPicksDB(filepath.Join(root, dir)) {
@@ -151,6 +154,10 @@ func scanPHP(root, dir string) ([]*Part, bool) {
 		p.guess("port", "chosen for PHP's own server")
 	default:
 		return nil, regexp.MustCompile(`"type"\s*:\s*"(?:library|\w+-(?:plugin|bundle|module))"|"autoload"\s*:`).MatchString(composer) && !strings.Contains(composer, `"type": "project"`)
+	}
+	if p.Test == "" && strings.Contains(composer, `"pestphp/pest"`) {
+		p.Test = "php vendor/bin/pest"
+		p.guess("test", "Pest in composer.json")
 	}
 	if p.Test == "" && composer != "" && (ExistsIn(root, dir, "phpunit.xml") || ExistsIn(root, dir, "phpunit.xml.dist") || ExistsIn(root, dir, "phpunit.dist.xml")) && strings.Contains(composer, "phpunit") {
 		p.Test = "php vendor/bin/phpunit"

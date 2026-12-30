@@ -23,7 +23,8 @@ var otherStacks = []struct{ glob, name string }{
 var rubyApp = regexp.MustCompile(`(?m)^\s*gem\s+["'](?:rails|sinatra|hanami|puma|unicorn|rack|jekyll|roda|grape)["']`)
 
 // halfKnown are languages unbotch runs, but not every project of.
-var halfKnown = map[string]bool{"Ruby": true, "PHP": true, ".NET": true}
+var halfKnown = map[string]bool{"Ruby": true, "PHP": true, ".NET": true, "Elixir": true, "Dart or Flutter": true, "Swift": true, "Scala": true, "Clojure": true,
+	"Haskell": true, "Zig": true}
 
 // otherStack is a stack unbotch doesn't support, and the file that says it's here.
 type otherStack struct{ Name, File string }
@@ -61,15 +62,19 @@ func unsupported(root string, alongside bool) []otherStack {
 	return out
 }
 
-// knownPart: the plan has this folder's Ruby or PHP already, as a part or a library.
+// knownPart: the plan has this folder's Ruby, PHP or other half-known language already, as a part or a library.
 func knownPart(root, dir, stack string) bool {
 	scan := scanRuby
 	dirs := []string{dir}
 	switch stack {
 	case "PHP":
 		scan = scanPHP
+	case "Ruby":
 	case ".NET": // a solution's projects are in folders below it
 		scan, dirs = scanDotnet, projectDirs(root)
+	default:
+		scan, dirs = map[string]func(string, string) ([]*Part, bool){"Elixir": scanElixir, "Dart or Flutter": scanDart, "Swift": scanSwift, "Scala": scanScala,
+			"Clojure": scanClojure, "Haskell": scanHaskell, "Zig": scanZig}[stack], projectDirs(root)
 	}
 	for _, d := range dirs {
 		if parts, lib := scan(root, d); lib || len(parts) > 0 {
@@ -99,8 +104,8 @@ func Unsupported(root string, alongside bool) string {
 		return fmt.Sprintf("There's also %s here (%s), which I don't support yet: this plan leaves it out.", listAnd(names), strings.Join(files, ", "))
 	}
 	if len(ss) == 1 && halfKnown[names[0]] {
-		return fmt.Sprintf("This is a %s project (%s), but nothing in it says how it starts. Its README is the best place to look. "+
-			"I can still run a command you give me and explain its errors: unbotch <command>", names[0], files[0])
+		return fmt.Sprintf("This is %s %s project (%s), but nothing in it says how it starts. Its README is the best place to look. "+
+			"I can still run a command you give me and explain its errors: unbotch <command>", article(names[0]), names[0], files[0])
 	}
 	return fmt.Sprintf("This is %s %s project (%s), which I don't support yet. Its README is the best place to start. "+
 		"I can still run a command you give me and explain errors I know, like a busy port: unbotch <command>", article(names[0]), listAnd(names), strings.Join(files, ", "))

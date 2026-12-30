@@ -7,17 +7,137 @@ What changed in each release of unbotch. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `--json` lists a port once when the server holds it for both IPv4 and IPv6.
+- A crash under nodemon is told as the known cause, not as a likely one.
+
+### Docs and website
+
+- The website is at [unbotch.dev](https://unbotch.dev/). Links to the old address go to the new one.
+- The home page shows the newest version, and the scores include 0.11.0's.
+
+## [0.11.0] - 2026-12-30
+
+unbotch for coding agents: the diagnosis as JSON, and a skill file that tells an agent when to ask for it.
+
 ### Added
 
+- `unbotch --json <command>` runs a command, applies no fix, and prints the cause, the line,
+  what was checked and the fixes as JSON instead of the program's output, with secrets taken out. A
+  server that comes up is stopped and reported as listening. `unbotch explain` has `--json` too.
+- A skill for coding agents, [skills/unbotch/SKILL.md](skills/unbotch/SKILL.md): one file that tells
+  Claude Code, Cursor and others to ask unbotch when a command fails.
+
+### Changed
+
+- `-n` names the fix it knows, and still doesn't apply it.
+
+### Fixed
+
+- `unbotch report` takes out a password in an address with no user name, like `redis://:password@host`,
+  and the values of C and C++ variables it reads with gdb.
+
+### Docs and website
+
+- The home page lists languages and services in a table by kind.
+- The scores are the current ones, and say what they count. The held-back score is 10 of 28, from before
+  any rule was written for those problems; the 13 of 28 shown before counted three that were
+  answered only after later changes. On the 62 problems with rules, 0.10.0 gets 61.
+  [docs/problems.md](docs/problems.md) has the scores of each release.
+- The home page counts all 111 errors, and 34 services: a compose file isn't one. The README no longer
+  says `unbotch up` can't run C and C++, which it does since 0.10.0.
+
+## [0.10.0] - 2026-12-30
+
+Ten more languages, 20 more services, and the errors of 449 public projects. unbotch still asks before it installs or creates anything.
+
+### Added
+
+- Ten more languages: Elixir, Dart and Flutter, Scala, Swift, Clojure, Haskell, Zig, Perl, Lua and R.
+  unbotch runs their files, explains 85 of their errors and Kotlin's, plans their projects (Phoenix,
+  Flutter, Play, Vapor, Shiny and more) with the port and the services they need, and starts them with
+  `unbotch up`. Ktor apps get their port in a plan too.
 - `unbotch up` can start 19 more services in a container of its own: SQL Server, Cassandra, Neo4j,
   CouchDB, ArangoDB, SurrealDB, DynamoDB, InfluxDB, Typesense, Weaviate, Chroma, MQTT, Temporal,
   LocalStack, Vault, Consul, etcd, ZooKeeper and Gotenberg. Each takes the login or token in the app's
   settings. `unbotch plan` finds them by their clients and addresses.
 - A project with OpenSearch's client gets OpenSearch, which Elasticsearch's image can't stand in
   for. One whose migrations create PostGIS or TimescaleDB gets a PostgreSQL that has it.
+- When a project needs pnpm, yarn or bun and it isn't installed, `unbotch up` and a failed command
+  offer to install it, in the version the project asks for. They ask first, always.
+- A project installed with the wrong package manager is recognised: npm on `workspace:` or
+  `catalog:`, a script that only allows pnpm, or yarn 1 on a yarn 4 project. The fix runs the right one.
+- A missing pytest, uvicorn, flask and other Python tools: unbotch runs the one in the project's
+  environment, or offers to install it there. uv, Poetry and Pipenv are offered through pipx.
+- Failing tests: for vitest, jest, mocha, Node's own runner, pytest, unittest and go test, unbotch
+  says how many failed, which came first and where. It also knows when a runner found no tests, and
+  which plugin brings a pytest fixture that's missing.
+- TypeScript and mypy errors: the first error in your own code, how many there are, and what the
+  usual ones need, like missing `@types` packages or a tsconfig setting.
+- An import that webpack, Vite, Rollup or esbuild can't resolve: whether the package is missing
+  from package.json or only from node_modules, or which file has the closest name.
+- Apps that check their settings at the start (envalid, zod, t3-env, joi, class-validator,
+  pydantic-settings): unbotch lists the settings that aren't set.
+- A package.json script that runs itself, packages locked to the closed registry.npm.taobao.org,
+  and MongoDB's old driver failing to connect.
+- C and C++ libraries: when CMake, Meson, pkg-config, the linker or the compiler can't find one, unbotch
+  names the package to install for 70 common libraries, with apt, Homebrew or vcpkg. It also explains a
+  CMake that's too old or too new, a part of a CMake project built by itself, an empty git submodule, a
+  build folder that was moved, and a makefile with spaces for a Tab.
+- C and C++ projects in `unbotch up`. A plan reads CMake (programs in subfolders too), Meson, autotools and
+  makefiles, with their tests, the port and databases the code uses, and git submodules that are empty.
+- Errors from 199 public projects that unbotch ran and didn't know: Maven modules that need another module
+  built first (with the command that builds it), Spring Boot libraries, old Gradle, Groovy and Lombok
+  on a new Java, .NET Framework projects off Windows, packages locked to an old PHP, Pest, missing parts
+  of Erlang, a program that opens a window where there's no screen, and more.
+- 20 more: a command line tool run without the command or arguments it wants, cargo with several programs,
+  a crate that needs protoc, libclang or CMake, functions newer than this Node, types too new for the
+  project's TypeScript, a WPF app off Windows, a program Python tried to start, an OCaml library.
+- The failing test is named in ten more runners: cargo test, minitest, RSpec, PHPUnit, Maven, Gradle,
+  dotnet test, bun test, GoogleTest and CTest, and in Perl's, Elixir's, Swift's and Dart's.
+- 25 more errors from public projects: packages whose versions don't fit together, a package that's too
+  old for this Python or only for Windows, Playwright without its browsers, Jest's module names and
+  environment, a package of the project that wasn't built, which task failed in Turborepo, Nx or pnpm,
+  Flutter with several devices, cabal without its package list, code that only builds on Apple's systems.
+- 65 more from 250 other public projects: gems that go to a folder your user can't write in, packages too
+  old for Python 3.13 and 3.14, what a pytest plugin or `uv run` is missing, pnpm's newer refusals (build
+  scripts, a version published in a less trusted way), a .NET workload or version to choose, OpenGL and
+  other libraries a build names itself, a tool the makefile runs, keys of the wrong length, Qt and
+  Electron on Linux, Hugo, Umi and sbt, and a program run without what it needs to be given.
 
 ### Fixed
 
+- When an app opens another port than the plan says, `unbotch up` reads the address in its output and
+  calls it ready there, where it used to wait forever.
+- `unbotch up` stops tests that take over a minute and starts the app: some projects' tests held it back
+  for five minutes or more.
+- The port of React Router and Remix apps comes from Vite's config, Astro 1 and 2 use 3000, and Wrangler
+  uses 8787. Expo and React Native apps have Metro's 8081.
+- Sample apps in a Perl module's tests were planned as programs, and so were a project generator's own
+  template folders, a .NET web library, and a Go file that a build tag keeps out of a library.
+- A .NET project made for several versions is started with `--framework`, as dotnet run asks for one.
+- PyQt5 in the requirements was called a misspelling of PyQt6, and lines that pip, uv and Bun begin
+  with `error:` were called compile errors.
+- `unbotch plan` builds a Maven module together with the project's modules it needs, and no longer
+  calls a library for Spring Boot apps an app.
+- A Spring Boot app that failed to start while Maven ended with exit 0 is explained, and `unbotch up`
+  says when a part ends by itself before its port answers.
+- A dev server's proxy to port 9000 was taken for S3 storage, and a test helper's database for the app's.
+- A Rust project with several programs is planned with `--bin`, as cargo run alone would refuse.
+- .NET parts that share a project are built one after another in `unbotch up`: started together, they
+  stopped each other's builds.
+- An error a Bun program stopped on was called a compile error.
+- When Node only says that a command it ran failed, the cause is read from what that command printed.
+- A .NET stack trace with `openPermissions` in it was read as a refused file, whatever the real error was.
+- A folder that's only a part of a CMake project, or a Flutter app's runner, was planned as a program.
+- A Java class name with "eAcces" and a line number in it was read as a port already in use.
+- A missing pnpm was taken for a typo of npm, and `-y` ran npm in its place, which broke pnpm
+  workspaces. The project's packages are now installed with the project's own package manager.
+- For a missing `dotenv`, `run-s`, `biome`, `tauri` and 20 more commands, the advice names the
+  package that has the command, not one with the command's name.
+- A JavaScript SyntaxError passed on by Vite was called Python's.
+- A line of a command's output in a README, like `Valid migrations: 4/8`, was planned as a setup step.
 - A database container that answers during its first setup and then stops is no longer called ready:
   `unbotch up` gives its exit code and the end of its log.
 
@@ -27,6 +147,8 @@ What changed in each release of unbotch. The format follows
   releases, and you can paste a whole error into it.
 - [Release notes](https://pritam-ago.github.io/unbotch/releases/) are on the website, with every
   change in each release.
+- 25 more error pages, for problems found in real projects: Python, C and C++, Java, .NET, Go, Ruby,
+  pnpm, Electron, Qt and eight more languages.
 - The home page shows what each main command prints. In the docs, the list at the side marks the
   part you're reading. Links to GitHub open in a new tab.
 
@@ -422,7 +544,9 @@ The first public release.
 - `unbotch up`: starts every part of a project, in order.
 - Windows support: questions in a real console, working colours, Ctrl+C with npm.
 
-[Unreleased]: https://github.com/pritam-ago/unbotch/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/pritam-ago/unbotch/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/pritam-ago/unbotch/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/pritam-ago/unbotch/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/pritam-ago/unbotch/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/pritam-ago/unbotch/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/pritam-ago/unbotch/compare/v0.6.0...v0.7.0

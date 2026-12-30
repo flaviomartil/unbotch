@@ -25,7 +25,7 @@ func noActiveEnv(t *testing.T) {
 
 func TestPartKind(t *testing.T) {
 	for run, want := range map[string]string{"npm start": "node", "go run .": "go", "uv run flask run": "python", "python manage.py runserver": "python",
-		"../mvnw spring-boot:run": "java", "./gradlew bootRun": "java", "cargo run": "rust", "rails server": "ruby", "bundle exec puma": "ruby", "ruby bin/rails server": "ruby", "php artisan serve": "php", "dotnet run": "dotnet", "mix phx.server": "", "": ""} {
+		"../mvnw spring-boot:run": "java", "./gradlew bootRun": "java", "cargo run": "rust", "rails server": "ruby", "bundle exec puma": "ruby", "ruby bin/rails server": "ruby", "php artisan serve": "php", "dotnet run": "dotnet", "mix phx.server": "elixir", "dart run bin/a.dart": "dart", "flutter run": "dart", "sbt run": "scala", "swift run App": "swift", "zig build run": "zig", "stack run a": "haskell", "lein run": "clojure", "morbo a.pl": "perl", "lapis server": "lua", `Rscript -e "shiny::runApp()"`: "r", "ocaml a.ml": "", "./build/src/webd": "c", "make run": "c", "./webd": "c", "./start.sh": "", "": ""} {
 		if got := partKind(&plan.Part{Run: run}); got != want {
 			t.Errorf("%q: %q, want %q", run, got, want)
 		}
@@ -137,5 +137,47 @@ func TestUpPython(t *testing.T) {
 		if left := upkit.Leftovers(tree, port); left != nil {
 			t.Fatalf("left behind: %v", left)
 		}
+	}
+}
+
+// A CMake build puts the program where its generator likes: Visual Studio uses a Debug folder.
+func TestBuiltProgram(t *testing.T) {
+	for _, c := range []struct{ run, goos, file, want string }{
+		{"./build/webd --port 80", "linux", "build/webd", "./build/webd --port 80"},
+		{"./build/webd", "linux", "build/bin/webd", "./build/bin/webd"},
+		{"./build/webd", "windows", "build/Debug/webd.exe", `build\Debug\webd.exe`},
+		{"./build/src/webd", "windows", "build/src/webd.exe", `build\src\webd.exe`},
+		{"./webd", "windows", "webd.exe", `webd.exe`},
+		{"./build/webd", "linux", "", "./build/webd"},
+		{"npm start", "linux", "", "npm start"},
+	} {
+		files := map[string]string{"README.md": ""}
+		if c.file != "" {
+			files[c.file] = "x"
+		}
+		if got := builtProgram(testkit.Setup(t, files), c.run, c.goos); got != c.want {
+			t.Errorf("%s on %s with %s: %q, want %q", c.run, c.goos, c.file, got, c.want)
+		}
+	}
+}
+
+// .NET apps that share a project build it at the same time when each is started with dotnet run,
+// and stop each other. Two or more are built one after another first.
+func TestDotnetPartsBuildInTurn(t *testing.T) {
+	part := func(kind, build, run string) *plan.UpPart {
+		return &plan.UpPart{Kind: kind, Part: &plan.Part{Build: build, Run: run}}
+	}
+	a, b, c, d := part("dotnet", "", "dotnet run"), part("dotnet", "", "dotnet run --project src/Api/Api.csproj"), part("go", "", "go run ."), part("dotnet", "dotnet build", "dotnet watch")
+	inTurn([]*plan.UpPart{a, b, c, d})
+	for _, x := range []struct{ got, want string }{{a.Build, "dotnet build"}, {a.Run, "dotnet run --no-build"}, {b.Build, "dotnet build src/Api/Api.csproj"},
+		{b.Run, "dotnet run --no-build --project src/Api/Api.csproj"}, {c.Run, "go run ."}, {d.Run, "dotnet watch"}} {
+		if x.got != x.want {
+			t.Errorf("%q, want %q", x.got, x.want)
+		}
+	}
+	one := part("dotnet", "", "dotnet run")
+	inTurn([]*plan.UpPart{one, c})
+	if one.Run != "dotnet run" || one.Build != "" {
+		t.Errorf("one part alone: %q %q", one.Build, one.Run)
 	}
 }

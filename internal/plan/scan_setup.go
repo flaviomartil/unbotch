@@ -70,8 +70,10 @@ var setupWord = regexp.MustCompile(`(?i)\b(?:migrate|migrations?|seed|forge|test
 var (
 	// A command: a program name and arguments, not a folder tree or prose.
 	commandLike = regexp.MustCompile(`^[\w./-]+(?:\s+[^\s│├└─]+)*$`)
+	// What a command prints, shown under it: "Valid migrations: 4/8".
+	printedLine = regexp.MustCompile(`^[A-Z][a-z]+ .*:(?: |$)|^\w[\w ]*: `)
 	// Never offered as setup: containers, and commands that undo, wipe or create migrations.
-	notSetup = regexp.MustCompile(`(?i)docker|compose|kubectl|makemigrations|create-migration|make:migration|migrations add|migration:(?:create|generate)|\benv[= ]test\b|\b(?:down|reset|drop|rollback|destroy|fresh|new|remove|delete|undo)\b`)
+	notSetup = regexp.MustCompile(`(?i)--dry-run|docker|compose|kubectl|makemigrations|create-migration|make:migration|migrations add|migration:(?:create|generate)|\benv[= ]test\b|\b(?:down|reset|drop|rollback|destroy|fresh|new|remove|delete|undo)\b`)
 )
 
 // placeholder marks a command shown as an example, not a step: [email], {name}, YOUR_KEY, ...,
@@ -109,8 +111,8 @@ func readmeSetup(root string, pl *Plan) {
 					continue
 				}
 				cmd := strings.TrimSpace(strings.TrimPrefix(t, "$"))
-				if !(inCode || strings.HasPrefix(t, "$ ")) || !setupWord.MatchString(cmd) || !commandLike.MatchString(cmd) ||
-					strings.ContainsAny(cmd, "#<>") || notSetup.MatchString(cmd) || placeholder.MatchString(cmd) ||
+				if !(inCode || strings.HasPrefix(t, "$ ")) || !setupWord.MatchString(cmd) || !commandLike.MatchString(cmd) || printedLine.MatchString(cmd) ||
+					strings.ContainsAny(cmd, "#<>") || notSetup.MatchString(cmd) || strings.HasPrefix(cmd, pl.Name+" ") || strings.HasPrefix(cmd, filepath.Base(root)+" ") || placeholder.MatchString(cmd) ||
 					!setupWord.MatchString(cmd[strings.LastIndex(cmd, "&")+1:]) || // npx prisma migrate deploy && node server.js starts it
 					!scriptExists(root, p.Folder, cmd) || sameSetup(p.Setup, cmd) {
 					continue

@@ -54,7 +54,7 @@ func vitePortOf(root, dir string) (int, string) {
 
 // vitePortFor is vitePortOf for a script that runs Vite's dev server.
 func vitePortFor(root, dir, script string) (int, string) {
-	if !regexp.MustCompile(`(?:^|[\s&;|])vite(?:\s|$)`).MatchString(script) || strings.Contains(script, "concurrently") {
+	if !regexp.MustCompile(`(?:^|[\s&;|])(?:vite(?:\s|$)|react-router\s+dev\b|remix\s+vite:dev\b)`).MatchString(script) || strings.Contains(script, "concurrently") {
 		return 0, ""
 	}
 	return vitePortOf(root, dir)

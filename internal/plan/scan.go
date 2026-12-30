@@ -69,7 +69,8 @@ func projectDirs(root string) []string {
 			return nil
 		}
 		rel, _ := filepath.Rel(root, p)
-		if scanSkip[e.Name()] || strings.HasPrefix(e.Name(), ".") || strings.Count(filepath.ToSlash(rel), "/") >= 3 {
+		if templateFolder(root, rel, e.Name()) || scanSkip[e.Name()] || strings.HasPrefix(e.Name(), ".") || strings.Count(filepath.ToSlash(rel), "/") >= 3 ||
+			e.Name() == "deps" && ExistsIn(filepath.Dir(p), ".", "mix.exs") { // Elixir's packages
 			return filepath.SkipDir
 		}
 		dirs = append(dirs, filepath.ToSlash(rel))
@@ -78,14 +79,30 @@ func projectDirs(root string) []string {
 	return dirs
 }
 
+// templateFolder: a project generator's own files, with holes to fill in, aren't a project yet:
+// cookiecutter's {{cookiecutter.name}} folders, and a Gemfile or package.json with <% %> in it.
+func templateFolder(root, dir, name string) bool {
+	if strings.Contains(name, "{{") || strings.Contains(name, "<%") {
+		return true
+	}
+	for _, f := range []string{"Gemfile", "package.json", "pyproject.toml", "go.mod", "Cargo.toml", "composer.json", "pom.xml"} {
+		if s := readIn(root, dir, f); strings.Contains(s, "<%") && strings.Contains(s, "%>") {
+			return true
+		}
+	}
+	return false
+}
+
 var scanSkip = map[string]bool{"node_modules": true, "vendor": true, "venv": true, "env": true, "build": true, "dist": true,
-	"out": true, "target": true, "__pycache__": true, "coverage": true, "bin": true, "obj": true}
+	"out": true, "target": true, "__pycache__": true, "coverage": true, "bin": true, "obj": true,
+	"_build": true, "dist-newstyle": true, "zig-cache": true, "zig-out": true, "Pods": true, "renv": true}
 
 // scanDir finds the runnable parts in one folder, and says whether it holds a library instead.
 func scanDir(root, dir string) ([]*Part, bool) {
 	var parts []*Part
 	lib := false
-	for _, f := range []func(string, string) ([]*Part, bool){scanNode, scanGo, scanPython, scanJava, scanRust, scanRuby, scanPHP, scanDotnet, scanC} {
+	for _, f := range []func(string, string) ([]*Part, bool){scanNode, scanGo, scanPython, scanJava, scanRust, scanRuby, scanPHP, scanDotnet, scanC,
+		scanElixir, scanDart, scanScala, scanSwift, scanClojure, scanHaskell, scanZig, scanPerl, scanLua, scanR} {
 		ps, l := f(root, dir)
 		parts, lib = append(parts, ps...), lib || l
 	}
@@ -136,7 +153,7 @@ func grepWhere(root, dir string, depth int, exts []string, re *regexp.Regexp, ok
 		}
 		rel, _ := filepath.Rel(base, p)
 		if e.IsDir() {
-			if p != base && (scanSkip[e.Name()] || strings.HasPrefix(e.Name(), ".") || strings.Count(filepath.ToSlash(rel), "/") >= depth) {
+			if p != base && (scanSkip[e.Name()] || testsDir.MatchString(e.Name()) || strings.HasPrefix(e.Name(), ".") || strings.Count(filepath.ToSlash(rel), "/") >= depth) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -162,8 +179,11 @@ func grepWhere(root, dir string, depth int, exts []string, re *regexp.Regexp, ok
 
 var testFile = regexp.MustCompile(`_test\.go$|\.(?:test|spec)\.[jt]sx?$|^test_.*\.py$|_test\.py$|^(?:playwright|cypress|jest|vitest|karma)\.config\.`)
 
+// testsDir holds tests, whose ports and addresses aren't the program's.
+var testsDir = regexp.MustCompile(`^(?:[Tt]ests?|__tests__|spec)$`)
+
 // exampleDir is a folder of samples: they show how to use the project, they aren't its parts.
-var exampleDir = regexp.MustCompile(`(?i)^(?:[\w-]*[-_])?(?:examples?|samples|fixtures|testdata)$`)
+var exampleDir = regexp.MustCompile(`(?i)^(?:[\w-]*[-_])?(?:examples?|samples|fixtures|testdata|test_projects|eg|__brick__)$`)
 
 // leaveOutExamples drops the parts in example folders, when the project has others, and says so.
 func leaveOutExamples(pl *Plan) {
@@ -349,7 +369,7 @@ func loneScript(root, dir, ext string) (string, string) {
 	for _, e := range es {
 		n := e.Name()
 		if e.IsDir() || filepath.Ext(n) != ext || strings.HasPrefix(n, "test_") || strings.Contains(n, ".test.") ||
-			strings.Contains(n, ".config.") || n == "setup.py" || n == "conftest.py" || n == "manage.py" {
+			strings.Contains(n, ".config.") || n == "setup.py" || n == "conftest.py" || n == "manage.py" || n == "conf.py" {
 			continue
 		}
 		found = append(found, n)

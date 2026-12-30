@@ -19,7 +19,8 @@ Everything unbotch does, in detail. The [README](../README.md) is the short vers
     unbotch report app.py       run it once and write unbotch-report.md to share
 
     -y   apply fixes that change only this run (installs still ask)
-    -n   only diagnose
+    -n   only diagnose, and name the fix
+    --json   only diagnose, and print it as JSON
     --learn  beginner mode: a plain line for each new word
 
 In a folder with nothing it knows how to run, a bare `unbotch` shows this help
@@ -117,8 +118,8 @@ fully right for 13 (7 of 20, then 6 of 10 after fixes). On 36 harder ones
 [scan-scores.md](scores/scan-scores.md) has every project and what went wrong.
 
 ## up
-`unbotch up` starts a project's Node, Go, Python, Java, Rust, Ruby, PHP and .NET parts from RUN.md (or
-from a scan when there's none). For each part, one short line per step: check, install, setup,
+`unbotch up` starts a project's parts from RUN.md (or from a scan when there's none), in every
+language the README's table says yes to. For each part, one short line per step: check, install, setup,
 build, test, run, ready.
 
 - **Trust first.** The first time, and whenever RUN.md or a script its commands
@@ -136,6 +137,11 @@ build, test, run, ready.
 - **PHP.** Laravel gets `migrate` as a setup step, and `key:generate` only while .env has no
   APP_KEY: a second key would lock the app out of what the first one encrypted. Without a
   framework, PHP's own server runs public/index.php or index.php on port 8000.
+- **Elixir.** `mix deps.get` runs again when mix.lock changes. Phoenix gets its `ecto.setup` alias, or
+  `ecto.create` and `ecto.migrate`, as a setup step.
+- **Dart, Scala, Swift, Clojure, Haskell, Zig, Perl, Lua, R.** They run with the language's own tool:
+  `dart` or `flutter`, `sbt`, `swift`, `lein` or `clojure`, `stack` or `cabal`, `zig`, `morbo` or
+  `plackup`, `love` or `lapis`, and `Rscript`. When it's missing, unbotch says where to get it.
 - **.NET.** `dotnet restore`, then `dotnet run`, on the port in Properties/launchSettings.json.
   The databases come from the ConnectionStrings in appsettings.json and the project's packages;
   a container it starts gets the login from the connection string. SQL Server isn't started for
@@ -226,12 +232,14 @@ build, test, run, ready.
   runs a command that removes a container, volume, network or image.
 - **Steps.** Install only when the lock file changed since the last install.
   Setup steps are asked about once each. A build error stops that part; a test
-  failure only warns.
+  failure only warns, and tests that take over a minute are stopped, so that they
+  don't hold the app back.
 - **Running.** Each part runs as its own unbotch, so crashes are diagnosed as
   usual; output is labelled `server | `, and questions name their part. A part
   with `after` waits until the other part's port answers (up to 60 seconds). If
   one part fails, the others keep running (and it says so only when one is).
-  When a part's port hasn't opened after 20 seconds of its program running, it
+  A part that opens another port than the plan's is ready at the address its own
+  output gives. When a part's port hasn't opened after 20 seconds of its program running, it
   says so once, with the part's last error line.
 - **Parts without a port** count as ready once their own program has kept
   running for 3 seconds. For Go, time spent compiling (`go run`) doesn't count.
@@ -281,6 +289,45 @@ on the line that broke when it's in the checkout. A step that passes adds nothin
 error unbotch doesn't recognise gets no annotation. The exit code is the command's own.
 A shell step works too: in `bash -ec "cd web && npm ci && npm test"`, unbotch looks at each
 command in turn, so the rules for `npm ci` still apply.
+
+## --json
+`unbotch --json <command>` is for scripts and coding agents. It runs the command and applies
+no fix, like `-n`, and prints one JSON object on standard output. The program's own output isn't printed.
+
+    {
+      "unbotch": "0.11.0",
+      "command": "node app.js",
+      "result": "failed",
+      "exit": 1,
+      "diagnosis": {
+        "confidence": "known",
+        "cause": "it couldn't connect to 127.0.0.1:5432 (PostgreSQL's usual port)",
+        "checked": ["I tried connecting too: refused, so no server is running there"],
+        "try": ["start PostgreSQL, or point your app at the right address"]
+      }
+    }
+
+- **result** is `passed`, `failed`, `listening` or `stopped`. A server that listens for 3 seconds
+  has come up: unbotch stops it, gives its `ports` and exits 0. One that reports a problem and gets
+  no further in 5 seconds is stopped too, and is `failed`. Commands that test, build or install are
+  left to end by themselves. `stopped` means it was cut short: anything still running after 100
+  seconds is stopped, and `note` says so. `--timeout 10m` before the command gives it longer.
+- **confidence** is `known` (a rule knows this error), `likely`, or `unknown`: no rule knows it, and
+  the cause only repeats the program's error. When it isn't `known`, `output_tail` has the last 40
+  lines. `checked` is what was confirmed on this machine; it can be empty.
+- To find the line of a crash in C or C++, or of a Go map race, unbotch runs the program again, as
+  it does without `--json`.
+- **fixes** are ones unbotch could make; it makes none here. `ask_first` is false only for a fix
+  that changes a single run, and `apply` then says how to have unbotch make it.
+- Values of secret-looking names in .env files and the environment, passwords in addresses, tokens
+  and crashed variables' values are taken out. Paths and other settings stay, so read it before you
+  post it anywhere; `unbotch report` is the one made for sharing.
+- The exit code is the program's own (1 for a problem in a program that kept running).
+
+`unbotch explain --json` gives `known`, the same `diagnosis`, and the error's `page`. A cause that
+comes only from a page is `likely`. `unbotch doctor --json` is described below.
+
+The [skill file](../skills/unbotch/SKILL.md) tells Claude Code, Cursor and other agents when to use these.
 
 ## doctor
 `unbotch doctor` checks the machine itself, with no project needed, the way you'd check a

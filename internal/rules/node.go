@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -30,8 +31,7 @@ func nodeRules(t *Target, r *Result) *checks.Diagnosis {
 		}
 		return d
 	}
-	install := checks.Fix{Desc: "install the project's dependencies (" + checks.NpmTool() + " install)", Does: checks.Installs,
-		Apply: func() error { return checks.Loud(checks.NpmTool(), "install") }}
+	install := installPackages("install the project's dependencies")
 	if m := checks.Find(`(?:sh: \d+: |sh: |^|\n)'?([\w.\-]+)'?(?:: not found|: command not found| is not recognized)`, r.Out); m != nil && !checks.Exists("node_modules") && len(p.Dependencies)+len(p.DevDependencies) > 0 {
 		d := &checks.Diagnosis{Cause: m[1] + " isn't available because the project's packages aren't installed"}
 		d.Check("there's a package.json but no node_modules folder")
@@ -42,7 +42,10 @@ func nodeRules(t *Target, r *Result) *checks.Diagnosis {
 	if m := checks.Find(`Cannot find (?:module|package) '([^']+)'`, r.Out); m != nil {
 		name := m[1]
 		d := &checks.Diagnosis{Cause: fmt.Sprintf("Node can't find the module %q", name)}
-		if strings.HasPrefix(name, ".") || filepath.IsAbs(name) || regexp.MustCompile(`^[A-Za-z]:`).MatchString(name) {
+		if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "/") || filepath.IsAbs(name) || regexp.MustCompile(`^[A-Za-z]:`).MatchString(name) {
+			if notBuilt(d, name) {
+				return d
+			}
 			d.Check("that's a path to a file, and nothing is there")
 			dir := filepath.Dir(name)
 			if f, _ := Where(t, r); !filepath.IsAbs(name) && f != "" {
@@ -118,12 +121,20 @@ func nodeRules(t *Target, r *Result) *checks.Diagnosis {
 		d.Advise("check the spelling, and whether the import should have { } around the name")
 		return d
 	}
+	if m := checks.Find(`(?m)^\s+SyntaxError: (.+)\n\s+at .*node:internal/modules`, r.Out); m != nil { // a bundler passing on Node's error
+		d := &checks.Diagnosis{Cause: "Node can't read a JavaScript file: " + m[1]}
+		d.Advise("a file the build loads has a mistake in it, or this Node is too old for the syntax a package uses (this is Node %s)", nodeVersionNow())
+		return d
+	}
 	if m := checks.Find(`(?m)^(?:Uncaught )?((?:\w*Error)(?: \[\w+\])?): (.+)$`, r.Out); m != nil {
 		if strings.Contains(m[2], "ENOENT") || strings.Contains(m[2], "EACCES") {
 			return nil
 		}
 		// No rule knows it: say so, and repeat the program's own words rather than guess.
 		return &checks.Diagnosis{Cause: "the program stopped with its own error: " + m[1] + ": " + m[2], Echo: true}
+	}
+	if m := bunError.FindStringSubmatch(r.Out); m != nil {
+		return &checks.Diagnosis{Cause: "the program stopped with its own error: " + m[1], Echo: true}
 	}
 	return nil
 }
@@ -140,6 +151,16 @@ func nodeMore(t *Target, r *Result) *checks.Diagnosis {
 		}
 		d.Advise("while you're writing code, use next dev instead: it needs no build")
 		return d
+	}
+	if strings.Contains(r.Out, "certificate has expired") {
+		for _, f := range []string{"yarn.lock", "package-lock.json", "pnpm-lock.yaml", ".npmrc", ".yarnrc"} {
+			if b, _ := os.ReadFile(f); bytes.Contains(b, []byte("registry.npm.taobao.org")) {
+				d := &checks.Diagnosis{Cause: "the project downloads its packages from a registry that has closed: registry.npm.taobao.org closed, and its certificate has expired"}
+				d.Check("%s names it", f)
+				d.Advise("replace https://registry.npm.taobao.org with https://registry.npmmirror.com, its new address, or https://registry.npmjs.org, in %s, then install again", f)
+				return d
+			}
+		}
 	}
 	if strings.Contains(r.Out, "ERR_OSSL_EVP_UNSUPPORTED") || strings.Contains(r.Out, "0308010C:digital envelope routines") {
 		d := &checks.Diagnosis{Cause: "an old webpack (often inside react-scripts 4) uses a hash that Node 17 and newer turned off"}

@@ -105,7 +105,9 @@ func Python() string {
 
 func LangOfExt(f string) string {
 	return map[string]string{".py": "python", ".js": "node", ".mjs": "node", ".cjs": "node", ".ts": "node",
-		".go": "go", ".java": "java", ".c": "c", ".cpp": "c", ".cc": "c", ".cxx": "c", ".rs": "rust", ".rb": "ruby", ".php": "php", ".cs": "dotnet"}[strings.ToLower(filepath.Ext(f))]
+		".go": "go", ".java": "java", ".c": "c", ".cpp": "c", ".cc": "c", ".cxx": "c", ".rs": "rust", ".rb": "ruby", ".php": "php", ".cs": "dotnet",
+		".ex": "elixir", ".exs": "elixir", ".dart": "dart", ".kt": "kotlin", ".scala": "scala", ".sc": "scala", ".swift": "swift", ".zig": "zig", ".hs": "haskell",
+		".clj": "clojure", ".cljc": "clojure", ".pl": "perl", ".pm": "perl", ".psgi": "perl", ".lua": "lua", ".r": "r"}[strings.ToLower(filepath.Ext(f))]
 }
 
 func LangOfCmd(a []string) string {
@@ -129,6 +131,28 @@ func LangOfCmd(a []string) string {
 		return "dotnet"
 	case n == "php", n == "composer", n == "artisan", n == "phpunit":
 		return "php"
+	case n == "mix", n == "elixir", n == "iex":
+		return "elixir"
+	case n == "dart", n == "flutter", n == "dart_frog":
+		return "dart"
+	case n == "kotlin", n == "kotlinc", n == "amper":
+		return "kotlin"
+	case n == "sbt", n == "scala", n == "scala-cli", n == "scalac", n == "mill":
+		return "scala"
+	case n == "swift", n == "swiftc", n == "vapor":
+		return "swift"
+	case n == "zig":
+		return "zig"
+	case n == "ghc", n == "runghc", n == "runhaskell", n == "stack", n == "cabal":
+		return "haskell"
+	case n == "lein", n == "clojure", n == "clj":
+		return "clojure"
+	case n == "perl", n == "cpanm", n == "prove", n == "morbo", n == "hypnotoad", n == "plackup", n == "carton":
+		return "perl"
+	case n == "lua", n == "luajit", n == "luarocks", n == "lapis", regexp.MustCompile(`^lua5\.\d$`).MatchString(n):
+		return "lua"
+	case n == "rscript", n == "r":
+		return "r"
 	}
 	return ""
 }
@@ -150,24 +174,64 @@ func ReadPkg() (*PkgJSON, error) {
 	return &p, json.Unmarshal(b, &p)
 }
 
+// ProjectManager is the package manager the project in dir is made for, and the version it asks
+// for ("" when it doesn't say): packageManager in package.json first, then the lockfile, in dir
+// or in a folder above it (a workspace's root), up to the repository's root.
+func ProjectManager(dir string) (tool, version string) {
+	dir, _ = filepath.Abs(dir)
+	for i := 0; i < 6; i++ {
+		var p struct {
+			PackageManager string `json:"packageManager"`
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, "package.json")); err == nil && json.Unmarshal(b, &p) == nil {
+			if name, v, ok := strings.Cut(p.PackageManager, "@"); ok && Contains([]string{"npm", "pnpm", "yarn", "bun"}, name) {
+				v, _, _ = strings.Cut(v, "+")
+				return name, v
+			}
+		}
+		for _, l := range [][2]string{{"pnpm-lock.yaml", "pnpm"}, {"pnpm-workspace.yaml", "pnpm"}, {"bun.lock", "bun"}, {"bun.lockb", "bun"}, {"yarn.lock", "yarn"}, {"package-lock.json", "npm"}} {
+			if Exists(filepath.Join(dir, l[0])) {
+				return l[1], ""
+			}
+		}
+		up := filepath.Dir(dir)
+		if up == dir || Exists(filepath.Join(dir, ".git")) {
+			break
+		}
+		dir = up
+	}
+	return "npm", ""
+}
+
+// NpmTool is what runs the project's scripts here: its own package manager when that's
+// installed, or npm, which runs them too.
 func NpmTool() string {
-	switch {
-	case Exists("pnpm-lock.yaml") && Has("pnpm"):
-		return "pnpm"
-	case Exists("yarn.lock") && Has("yarn"):
-		return "yarn"
+	if tool, _ := ProjectManager("."); Has(tool) {
+		return tool
 	}
 	return "npm"
 }
 
+// HasMain says whether dir has a program: package main, and not just in a file that a build tag
+// keeps out of a library's folder (//go:build ignore).
 func HasMain(dir string) bool {
 	fs, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	main, tagged, other := false, false, false
 	for _, f := range fs {
-		if b, err := os.ReadFile(f); err == nil && regexp.MustCompile(`(?m)^package main\b`).Match(b) {
-			return true
+		b, err := os.ReadFile(f)
+		if err != nil || strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		switch {
+		case !regexp.MustCompile(`(?m)^package main\b`).Match(b):
+			other = true
+		case regexp.MustCompile(`(?m)^//go:build `).Match(b):
+			tagged = true
+		default:
+			main = true
 		}
 	}
-	return false
+	return main || tagged && !other
 }
 
 func Lookable(cmd string) string {

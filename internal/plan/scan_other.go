@@ -45,7 +45,14 @@ func scanJava(root, dir string) ([]*Part, bool) {
 	p.guess("build", file)
 	p.guess("test", file)
 	mainFile, _, _ := GrepIn(root, filepath.Join(dir, "src", "main"), 8, []string{".java", ".kt"}, regexp.MustCompile(`static void main\(|^fun main\(`))
+	sources, _, _ := GrepIn(root, filepath.Join(dir, "src", "main"), 8, []string{".java", ".kt"}, regexp.MustCompile(`\S`))
+	if build := siblingBuild(root, dir, tool, pom); build != "" {
+		p.Build = build
+		p.guess("build", "pom.xml: it needs another module of this project")
+	}
 	switch {
+	case strings.Contains(all, "spring-boot") && sources != "" && mainFile == "":
+		return nil, true // code for Spring Boot apps, but no app
 	case strings.Contains(all, "spring-boot") || strings.Contains(all, "org.springframework.boot"):
 		p.Run, p.Port, p.role = tool+" spring-boot:run", 8080, "backend"
 		if pom == "" {
@@ -72,6 +79,7 @@ func scanJava(root, dir string) ([]*Part, bool) {
 	case pom == "" && gradleApp.MatchString(gradle):
 		p.Run = tool + " run"
 		p.guess("run", "the application plugin in "+file)
+		ktorPort(root, p, all)
 	case pom != "" && mainFile != "" && regexp.MustCompile(`<mainClass>|Main-Class`).MatchString(pom):
 		src := readIn(root, ".", mainFile)
 		class := strings.TrimSuffix(filepath.Base(mainFile), filepath.Ext(mainFile))
@@ -93,6 +101,57 @@ func scanJava(root, dir string) ([]*Part, bool) {
 		}
 	}
 	return []*Part{p}, false
+}
+
+// ktorPort finds the port of a Ktor app: in its settings file, or where its code starts it.
+func ktorPort(root string, p *Part, build string) {
+	if !regexp.MustCompile(`io\.ktor|libs\.(?:plugins\.)?ktor`).MatchString(build) {
+		return
+	}
+	for _, f := range []string{"application.yaml", "application.conf"} {
+		f = "src/main/resources/" + f
+		if m := checks.Find(`(?s)deployment\s*[:{].*?\bport\s*[:=]\s*"?(?:\$\w+:)?(\d{2,5})`, readIn(root, p.Folder, f)); m != nil {
+			p.Port, p.role = checks.Atoi(m[1]), "backend"
+			p.guess("port", filepath.ToSlash(filepath.Join(p.Folder, f)))
+			return
+		}
+	}
+	p.portIn(root, []string{".kt"}, `embeddedServer\(.*\bport\s*=\s*(\d{4,5})|^\s*port\s*=\s*(\d{4,5})`, 8080, "Ktor's usual port")
+}
+
+// siblingBuild is the command that builds a Maven module that needs another module of the
+// project, with that one: mvn package in the module's own folder can't find it. "" when it
+// needs none.
+func siblingBuild(root, dir, tool, pom string) string {
+	up := aboveHas(root, dir, "pom.xml")
+	if pom == "" || up == "" || !strings.Contains(readIn(root, up, "pom.xml"), "<modules>") {
+		return ""
+	}
+	parent := regexp.MustCompile(`(?s)<parent>.*?</parent>`)
+	artifact := func(s string) string {
+		if m := checks.Find(`<artifactId>\s*([\w.-]+)\s*</artifactId>`, parent.ReplaceAllString(s, "")); m != nil {
+			return m[1]
+		}
+		return ""
+	}
+	self := artifact(pom)
+	listed := false // Maven knows only the modules its pom.xml lists, and theirs
+	here, _ := filepath.Rel(filepath.Join(root, up), filepath.Join(root, dir))
+	for _, m := range regexp.MustCompile(`<module>\s*([\w./-]+)\s*</module>`).FindAllStringSubmatch(readIn(root, up, "pom.xml"), -1) {
+		listed = listed || filepath.ToSlash(filepath.Clean(m[1])) == filepath.ToSlash(here)
+	}
+	if !listed {
+		return ""
+	}
+	for _, m := range regexp.MustCompile(`<module>\s*([\w./-]+)\s*</module>`).FindAllStringSubmatch(readIn(root, up, "pom.xml"), -1) {
+		other := artifact(readIn(root, filepath.Join(up, m[1]), "pom.xml"))
+		if self == "" || other == "" || other == self || !regexp.MustCompile(`(?s)<dependency>(?:[^<]|<(?:/?groupId|artifactId)>)*<artifactId>\s*`+regexp.QuoteMeta(other)+`\s*</artifactId>`).MatchString(pom) {
+			continue
+		}
+		rel, _ := filepath.Rel(filepath.Join(root, dir), filepath.Join(root, up, "pom.xml"))
+		return tool + " -f " + filepath.ToSlash(rel) + " -pl :" + self + " -am install -DskipTests"
+	}
+	return ""
 }
 
 // gradleApp is Gradle's application plugin, by name or its block.
@@ -127,7 +186,7 @@ func scanRust(root, dir string) ([]*Part, bool) {
 	if !strings.Contains(cargo, "[package]") {
 		return nil, false // nothing, or a workspace whose members are scanned on their own
 	}
-	if !ExistsIn(root, dir, filepath.Join("src", "main.rs")) && !strings.Contains(cargo, "[[bin]]") {
+	if !ExistsIn(root, dir, filepath.Join("src", "main.rs")) && !strings.Contains(cargo, "[[bin]]") && !ExistsIn(root, dir, filepath.Join("src", "bin")) {
 		return nil, true
 	}
 	p := &Part{Name: partName(dir, filepath.Base(root)), Folder: dir, Build: "cargo build", Test: "cargo test", Run: "cargo run"}
@@ -166,6 +225,10 @@ func scanRust(root, dir string) ([]*Part, bool) {
 		p.Port, p.role = 8000, "backend"
 		p.guess("port", "Rocket's default")
 	}
+	if b := rustProgram(root, dir, cargo); b != "" {
+		p.Run = "cargo run --bin " + b
+		p.guess("run", "Cargo.toml: it has several programs")
+	}
 	// A build script that stops without a feature can say which to turn on.
 	if m := checks.Find(`cargo (?:build|run) --features[ =]([\w,-]+)`, readIn(root, dir, "build.rs")); m != nil {
 		for _, c := range []*string{&p.Build, &p.Test, &p.Run} {
@@ -179,27 +242,4 @@ func scanRust(root, dir string) ([]*Part, bool) {
 		}
 	}
 	return []*Part{p}, false
-}
-
-func scanC(root, dir string) ([]*Part, bool) {
-	p := &Part{Name: partName(dir, filepath.Base(root)), Folder: dir}
-	if cm := readIn(root, dir, "CMakeLists.txt"); cm != "" {
-		m := checks.Find(`add_executable\(\s*([\w.-]+)`, cm)
-		if m == nil {
-			return nil, strings.Contains(cm, "add_library")
-		}
-		p.Build, p.Run = "cmake -B build && cmake --build build", "./build/"+m[1]
-		p.guess("build", "CMakeLists.txt")
-		p.guess("run", "add_executable("+m[1]+") in CMakeLists.txt")
-		return []*Part{p}, false
-	}
-	cs, _ := filepath.Glob(filepath.Join(root, dir, "*.c"))
-	cpps, _ := filepath.Glob(filepath.Join(root, dir, "*.cpp"))
-	if mk := readIn(root, dir, "Makefile"); mk != "" && len(cs)+len(cpps) > 0 && regexp.MustCompile(`(?m)^run:`).MatchString(mk) {
-		p.Build, p.Run = "make", "make run"
-		p.guess("build", "Makefile")
-		p.guess("run", "the Makefile's run target")
-		return []*Part{p}, false
-	}
-	return nil, false
 }

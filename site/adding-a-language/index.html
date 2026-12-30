@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Adding a language · unbotch</title>
 <meta name="description" content="The pieces a new language needs in unbotch: rules, the planner, tests and a try-it project.">
-<link rel="canonical" href="https://pritam-ago.github.io/unbotch/adding-a-language/">
+<link rel="canonical" href="https://unbotch.dev/adding-a-language/">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <meta name="color-scheme" content="light dark">
@@ -14,14 +14,14 @@
 <meta property="og:type" content="article">
 <meta property="og:title" content="Adding a language · unbotch">
 <meta property="og:description" content="The pieces a new language needs in unbotch: rules, the planner, tests and a try-it project.">
-<meta property="og:url" content="https://pritam-ago.github.io/unbotch/adding-a-language/">
-<meta property="og:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<meta property="og:url" content="https://unbotch.dev/adding-a-language/">
+<meta property="og:image" content="https://unbotch.dev/og-2026-12-30.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<meta name="twitter:image" content="https://unbotch.dev/og-2026-12-30.png">
 <link rel="preload" href="../fonts/schibsted-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="../style.css?v=13">
+<link rel="stylesheet" href="../style.css?v=15">
 </head>
 <body>
 <header class="w top">
@@ -43,13 +43,14 @@
 <p><code>LangOfExt</code> maps a file extension to a language, and <code>LangOfCmd</code> maps a command (<code>python</code>, <code>cargo</code>, <code>mvn</code>...) to one. <code>Diagnose</code> in <code>internal/rules/diagnose.go</code> uses that name to pick which rules to ask, in its <code>switch t.Lang</code>. A new language adds a line to each, and its own case in the switch. Until then, the <code>default</code> case lets every language&#x27;s rules have a look.</p>
 <h2 id="2-rules">2. Rules</h2>
 <p><a href="https://github.com/pritam-ago/unbotch/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING</a> walks through one rule from start to finish: the real error text, a test that fails first, the rule, a test that a near miss stays quiet, and its page on the site. A new language puts its rules in its own file, <code>internal/rules/&lt;lang&gt;.go</code>, as one function per group of errors, added to the language&#x27;s case in <code>Diagnose</code>. Its test cases go in <code>more_rules_test.go</code>, with <code>lang</code> set to the new name.</p>
+<p>For errors that need only the right words, and nothing looked up on the machine, add a line to the table in <code>internal/rules/morelangs.go</code> instead: the pattern, the cause and what to try.</p>
 <p>Start with the errors a newcomer hits before their code even runs: the tool isn&#x27;t installed, the wrong version, a package not installed, a port taken, a service not running. Those are where checking the machine helps most.</p>
 <h2 id="3-plan">3. plan</h2>
 <p><code>scanDir</code> in <code>internal/plan/scan.go</code> asks each scanner in turn about each folder. A scanner is <code>func(root, dir string) ([]*Part, bool)</code>: it returns the parts it found, and <code>true</code> when the folder is a library (something to build, but nothing to run).</p>
 <p>Fill in the <code>Part</code> (in <code>internal/plan/plan.go</code>): <code>Install</code>, <code>Build</code>, <code>Test</code>, <code>Run</code>, <code>Setup</code> (one-time steps like migrations, never run without asking), <code>Port</code>, and the services it needs with <code>p.needFrom(service, why)</code>. Each guess is recorded with <code>p.guess(key, why)</code>, saying which file it came from, because <code>unbotch plan</code> shows it. <code>scan_python.go</code> is a good one to copy: it finds the package manager from the lockfile (uv, Poetry, Pipenv, pip) and the framework from the dependencies.</p>
 <p>Test it on real projects. <code>docs/scores/scan-scores.md</code> explains how plans are judged against a project&#x27;s README, on projects chosen before any scan.</p>
 <h2 id="4-up">4. up</h2>
-<p><code>partKind</code> in <code>internal/up/languages.go</code> decides from the run command whether <code>unbotch up</code> can start a part. Today that&#x27;s Node (including Bun), Go, Python, Java and Rust, and every other part is skipped with a note. Adding a kind to <code>kindOf</code> is the small part. The rest is what <code>up</code> does before the run command for that kind:</p>
+<p><code>partKind</code> in <code>internal/up/languages.go</code> decides from the run command whether <code>unbotch up</code> can start a part, and a part it doesn&#x27;t know is skipped with a note. Adding a kind to <code>kindOf</code> is the small part. The rest is what <code>up</code> does before the run command for that kind:</p>
 <ul><li>check the tool is installed (<code>upcheck.go</code>, where Node has its own check);</li><li>decide when the install step can be skipped (<code>upsteps.go</code>, which looks for <code>node_modules</code>, or a Go build&#x27;s state);</li><li>for Python and the like, run inside the project&#x27;s virtual environment. <code>usePython</code> and <code>makeVenv</code> in <code>languages.go</code> do that, and <code>getReady</code> is where a new language changes a command for this machine.</li></ul>
 <p>Tests for <code>up</code> live beside it in <code>internal/up/</code>. Many start real programs, so keep the example projects tiny, like the ones in <code>testdata/</code>.</p>
 <h2 id="5-score">5. Score</h2>
@@ -62,7 +63,7 @@
 </main>
 <footer class="foot">
   <div class="w">
-    <span>MIT licence · v0.9.0</span>
+    <span>MIT licence · v0.11.0</span>
     <span>Made by <a href="https://www.vikaspritam.dev" rel="author">Vikas Pritam (coldpacket)</a></span>
     <a href="../#install">Install unbotch</a>
     <a href="https://github.com/pritam-ago/unbotch/issues" target="_blank" rel="noopener">Report a missed error</a>

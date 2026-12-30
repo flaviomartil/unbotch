@@ -74,7 +74,11 @@ func cRules(t *Target, r *Result) *checks.Diagnosis {
 					Apply: func() error { t.Flags = append(t.Flags, "-I"+dir); return nil }}}
 			}
 		} else {
-			d.Advise("install the library it belongs to. On Ubuntu, look for a package ending in -dev")
+			if how := installLib(m[1], libOS); how != "" {
+				d.Advise("it belongs to %s. %s", strings.Fields(findLib(m[1]).names)[0], how)
+			} else {
+				d.Advise("install the library it belongs to. On Ubuntu, look for a package ending in -dev")
+			}
 		}
 		return d
 	}
@@ -160,7 +164,7 @@ func crashed(t *Target, r *Result) *checks.Diagnosis {
 					d.File, d.Line = m[1], checks.Atoi(m[2])
 					d.Check("ran it under gdb to find the line")
 					for _, l := range regexp.MustCompile(`(?m)^(\w+) = (.{1,80})$`).FindAllStringSubmatch(out, 6) {
-						d.Check("%s was %s", l[1], l[2])
+						d.CheckValue(l[1], "a variable", l[2])
 					}
 					return d
 				}

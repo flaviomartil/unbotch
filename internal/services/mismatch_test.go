@@ -36,6 +36,15 @@ func TestComposePortMismatch(t *testing.T) {
 }
 
 // What a database that isn't answering gets told: how to start it, nothing started.
+// Nobody has a systemd service called s3 or postgres.
+func TestHowToStartNamesAService(t *testing.T) {
+	for svc, bad := range map[string]string{"s3": "start s3", "postgres": "start postgres\n", "temporal": "start temporal"} {
+		if h := HowToStart(t.TempDir(), plan.Need{Service: svc}) + "\n"; strings.Contains(h, bad) {
+			t.Errorf("%s: %s", svc, h)
+		}
+	}
+}
+
 func TestHowToStart(t *testing.T) {
 	dir := testkit.Setup(t, map[string]string{"docker-compose.yml": "services:\n  db:\n    image: postgres:16\n    ports:\n      - \"5432:5432\"\n"})
 	if h := HowToStart(dir, plan.Need{Service: "postgres", Port: 5432}); !strings.Contains(h, "docker compose up -d --no-recreate db") {

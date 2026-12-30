@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What it can't do yet · unbotch</title>
 <meta name="description" content="What unbotch doesn&#x27;t do: what it never changes, what it can&#x27;t run yet, and where it gets things wrong.">
-<link rel="canonical" href="https://pritam-ago.github.io/unbotch/limits/">
+<link rel="canonical" href="https://unbotch.dev/limits/">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <meta name="color-scheme" content="light dark">
@@ -14,14 +14,14 @@
 <meta property="og:type" content="article">
 <meta property="og:title" content="What it can't do yet · unbotch">
 <meta property="og:description" content="What unbotch doesn&#x27;t do: what it never changes, what it can&#x27;t run yet, and where it gets things wrong.">
-<meta property="og:url" content="https://pritam-ago.github.io/unbotch/limits/">
-<meta property="og:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<meta property="og:url" content="https://unbotch.dev/limits/">
+<meta property="og:image" content="https://unbotch.dev/og-2026-12-30.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<meta name="twitter:image" content="https://unbotch.dev/og-2026-12-30.png">
 <link rel="preload" href="../fonts/schibsted-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="../style.css?v=13">
+<link rel="stylesheet" href="../style.css?v=15">
 </head>
 <body>
 <header class="w top">
@@ -35,14 +35,14 @@
     <h1>What it can&#x27;t do yet</h1>
   </header>
   <div class="doc-b">
-<ul class="nots"><li><strong>Start a service without asking</strong><span><code>unbotch up</code> offers to start what a project needs: with the project&#x27;s compose file, or a new container for one of the services above. The question names everything that will start, including what those depend on. Ctrl+C at any moment, even while they start, stops what it started.</span></li><li><strong>Replace or remove a container or volume</strong><span>A container that exists but can&#x27;t work as it is, like one on another port, is left alone, and unbotch says what you can do. A command it suggests that could replace one carries a warning saying what would be lost. When it ends, it stops what it started and nothing else.</span></li><li><strong>Run parts that aren&#x27;t Node, Go, Python, Java, Rust, Ruby, PHP or .NET with <code>unbotch up</code></strong></li><li><strong>Always read a project right</strong><span>On 30 public projects it had never seen, its plan was fully right for 13. With 30 projects, the true rate could be anywhere from 27% to 61%. On 36 harder ones (larger, or in Ruby, PHP and .NET) it was fully right for 6, before the fixes that followed.</span></li><li><strong>Notice a wrong answer, or recognise every error</strong><span>It never edits your code.</span></li></ul>
+<ul class="nots"><li><strong>Start a service without asking</strong><span><code>unbotch up</code> offers to start what a project needs: with the project&#x27;s compose file, or a new container for one of the services above. The question names everything that will start, including what those depend on. Ctrl+C at any moment, even while they start, stops what it started.</span></li><li><strong>Replace or remove a container or volume</strong><span>A container that exists but can&#x27;t work as it is, like one on another port, is left alone, and unbotch says what you can do. A command it suggests that could replace one carries a warning saying what would be lost. When it ends, it stops what it started and nothing else.</span></li><li><strong>Run Deno parts with <code>unbotch up</code>, or a language that isn&#x27;t in the table above</strong></li><li><strong>Always read a project right</strong><span>On 30 public projects it had never seen, its plan was fully right for 13. With 30 projects, the true rate could be anywhere from 27% to 61%. On 36 harder ones (10 larger, 10 in Ruby and PHP, 10 in .NET, 6 mixed) it was fully right for 6, before the fixes that followed.</span></li><li><strong>Notice a wrong answer, or recognise every error</strong><span>It never edits your code.</span></li></ul>
   </div>
   <aside class="doc-side" aria-label="More docs"><span class="lab">more docs</span><a href="../problems/">The 100 problems</a><a href="../projects/">The 30 projects</a><a href="../starters/">Starters</a><a href="../docs/">Reference</a><a href="../how-it-works/">How unbotch works</a><a href="../adding-a-language/">Adding a language</a><a href="../install/">Steps for each system</a><a href="../errors/">The errors it knows</a><a href="../releases/">Release notes</a></aside>
 </article>
 </main>
 <footer class="foot">
   <div class="w">
-    <span>MIT licence · v0.9.0</span>
+    <span>MIT licence · v0.11.0</span>
     <span>Made by <a href="https://www.vikaspritam.dev" rel="author">Vikas Pritam (coldpacket)</a></span>
     <a href="../#install">Install unbotch</a>
     <a href="https://github.com/pritam-ago/unbotch/issues" target="_blank" rel="noopener">Report a missed error</a>

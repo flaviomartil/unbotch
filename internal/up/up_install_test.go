@@ -1,6 +1,7 @@
 package up
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -8,7 +9,9 @@ import (
 	"time"
 
 	"github.com/pritam-ago/unbotch/internal/plan"
+	"github.com/pritam-ago/unbotch/internal/rules"
 	"github.com/pritam-ago/unbotch/internal/testkit"
+	"github.com/pritam-ago/unbotch/internal/testkit/upkit"
 )
 
 // A long install shows it's still going: the time, and its latest line.
@@ -40,7 +43,8 @@ func TestPackageManagerInstall(t *testing.T) {
 		{"yarn", "22.11.0", "yarn@4.5.0", "corepack enable"},
 		{"pnpm", "", "", "npm install -g pnpm"},
 	} {
-		got := managerInstall(c.tool, c.node, c.field)
+		_, v, _ := strings.Cut(c.field, "@")
+		got := rules.ManagerInstall(c.tool, c.node, v).String()
 		if !strings.Contains(got, c.want) {
 			t.Errorf("%s on Node %q, packageManager %q: %q, want %q", c.tool, c.node, c.field, got, c.want)
 		}
@@ -61,5 +65,61 @@ func TestUpMissingPnpmSaysHow(t *testing.T) {
 	why := checkPart(p, []*plan.UpPart{p}, map[int]string{})
 	if !strings.Contains(why, "pnpm isn't installed") || !strings.Contains(why, "npm install -g pnpm@9.15.0") {
 		t.Errorf("how to get it: %q", why)
+	}
+}
+
+// Real public projects, 2026-12-30: one in three needed pnpm or bun, and unbotch up only said
+// so. It asks, installs it, and goes on; without a yes, it stops as before.
+func TestUpInstallsPnpm(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in npm is a shell script")
+	}
+	for _, c := range []struct {
+		answer string
+		stops  bool
+	}{{"y\n", false}, {"n\n", true}, {"", true}} {
+		root := testkit.Setup(t, map[string]string{"web/package.json": `{"name":"web","packageManager":"pnpm@9.15.0"}`})
+		p := &plan.UpPart{Part: &plan.Part{Name: "web", Folder: "web", Install: "pnpm install", Run: "pnpm run dev"}, Kind: "node", Dir: filepath.Join(root, "web"), Root: root}
+		bin := t.TempDir()
+		for name, text := range map[string]string{"node": "#!/bin/sh\necho v22.11.0\n",
+			"npm": "#!/bin/sh\necho \"$@\" > " + bin + "/asked\nprintf '#!/bin/sh\\n' > " + bin + "/pnpm\n/bin/chmod +x " + bin + "/pnpm\n"} {
+			if err := os.WriteFile(filepath.Join(bin, name), []byte(text), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Setenv("PATH", bin)
+		q := upkit.WithInput(t, c.answer)
+		var why string
+		testkit.CaptureStderr(t, func() { why = checkPart(p, []*plan.UpPart{p}, map[int]string{}) })
+		asked, _ := os.ReadFile(filepath.Join(bin, "asked"))
+		if len(q.Asked) != 1 || !strings.Contains(q.Asked[0], "npm install -g pnpm@9.15.0") {
+			t.Fatalf("asked %q", q.Asked)
+		}
+		if c.stops != (why != "") || c.stops != (len(asked) == 0) {
+			t.Errorf("answer %q: stopped with %q, npm ran %q", c.answer, why, asked)
+		}
+	}
+}
+
+// A yarn 4 project with yarn 1 here, which won't run in it: corepack's yarn is offered.
+func TestUpOffersNewerYarn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in yarn is a shell script")
+	}
+	root := testkit.Setup(t, map[string]string{"web/package.json": `{"name":"web","packageManager":"yarn@4.10.3"}`})
+	p := &plan.UpPart{Part: &plan.Part{Name: "web", Folder: "web", Install: "yarn install", Run: "yarn run dev"}, Kind: "node", Dir: filepath.Join(root, "web"), Root: root}
+	bin := t.TempDir()
+	for name, text := range map[string]string{"node": "echo v22.11.0", "corepack": "echo \"$@\" > " + bin + "/asked",
+		"yarn": "echo 'error This project'\\''s package.json defines \"packageManager\": \"yarn@4.10.3\". However the current global version of Yarn is 1.22.22.' >&2; exit 1"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+text+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
+	q := upkit.WithInput(t, "y\n")
+	var why string
+	testkit.CaptureStderr(t, func() { why = checkPart(p, []*plan.UpPart{p}, map[int]string{}) })
+	if asked, _ := os.ReadFile(filepath.Join(bin, "asked")); why != "" || strings.TrimSpace(string(asked)) != "enable" || len(q.Asked) != 1 {
+		t.Errorf("stopped with %q, corepack ran %q, asked %q", why, asked, q.Asked)
 	}
 }

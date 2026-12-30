@@ -15,7 +15,7 @@ import (
 func patternRules(t *Target, r *Result) *checks.Diagnosis {
 	out := r.Out
 	switch {
-	case checks.Find(`P1001: Can't reach database server|buffering timed out after \d+ms|Server selection timed out after \d+ ms|ServerSelectionTimeoutError`, out) != nil:
+	case checks.Find(`P1001: Can't reach database server|buffering timed out after \d+ms|Server selection timed out after \d+ ms|ServerSelectionTimeoutError|MongoError: failed to connect to server \[`, out) != nil:
 		d := &checks.Diagnosis{Cause: "the app can't reach its database"}
 		unreachableDB(d, out)
 		return d
@@ -102,6 +102,11 @@ func unreachableDB(d *checks.Diagnosis, out string) {
 	if m := checks.Find("P1001: Can't reach database server at `([^`:]+):(\\d+)`", out); m != nil {
 		if !checks.Listening(net.JoinHostPort(m[1], m[2])) {
 			d.Check("nothing answers on %s:%s", m[1], m[2])
+		}
+	}
+	if m := checks.Find(`failed to connect to server \[([^\]\s]+):(\d+)\]`, out); m != nil {
+		if !checks.Listening(net.JoinHostPort(m[1], m[2])) {
+			d.Check("nothing answers on %s:%s, the address in the app's settings", m[1], m[2])
 		}
 	}
 	for _, n := range plan.FindNeeds(".", ".", nil, nil) {

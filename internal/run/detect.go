@@ -60,6 +60,18 @@ func fileTarget(t *rules.Target, args []string) bool {
 		t.Cmd = append([]string{"go", "run", f}, rest...)
 	case "java":
 		t.Cmd = append([]string{"java", f}, rest...)
+	case "lua": // Debian names it after its version
+		t.Cmd = append([]string{checks.First("lua", "lua5.4", "lua5.3", "luajit"), f}, rest...)
+	case "elixir", "perl", "scala", "swift":
+		t.Cmd = append([]string{t.Lang, f}, rest...)
+	case "dart", "zig":
+		t.Cmd = append([]string{t.Lang, "run", f}, rest...)
+	case "haskell":
+		t.Cmd = append([]string{"runghc", f}, rest...)
+	case "clojure":
+		t.Cmd = append([]string{"clojure", "-M", f}, rest...)
+	case "r":
+		t.Cmd = append([]string{"Rscript", f}, rest...)
 	case "ruby", "php":
 		t.Cmd = append([]string{t.Lang, f}, rest...)
 	case "c", "rust":
@@ -161,6 +173,11 @@ func detectProject(t *rules.Target) error {
 		}
 		return set("java", g, "run")
 	}
+	if ps := plan.ScanProject(".").Parts; len(ps) == 1 && ps[0].Folder == "." && ps[0].Run != "" && !strings.Contains(ps[0].Run, `"`) {
+		if f := strings.Fields(ps[0].Run); moreLangs[checks.LangOfCmd(f)] {
+			return set(checks.LangOfCmd(f), f...)
+		}
+	}
 	for _, f := range []string{"main.py", "app.py", "run.py", "index.js", "server.js", "app.js", "main.go", "Main.java", "main.c", "main.cpp"} {
 		if checks.Exists(f) {
 			fileTarget(t, []string{f})
@@ -201,12 +218,15 @@ func pyServer(f string) []string {
 	return nil
 }
 
+// moreLangs run one file with one command, and their projects as the plan says.
+var moreLangs = map[string]bool{"elixir": true, "dart": true, "scala": true, "swift": true, "zig": true, "haskell": true, "clojure": true, "perl": true, "lua": true, "r": true}
+
 // loneFile is the only program file in the folder, if there's exactly one.
 func loneFile() string {
 	var found []string
 	page := checks.Exists("index.html") // its scripts are for the browser
 	for _, n := range checks.FileNames(".") {
-		if l := checks.LangOfExt(n); l == "python" || (l == "node" && !page) || l == "go" || l == "java" || l == "c" || l == "rust" || l == "ruby" || l == "php" {
+		if l := checks.LangOfExt(n); l == "python" || (l == "node" && !page) || l == "go" || l == "java" || l == "c" || l == "rust" || l == "ruby" || l == "php" || moreLangs[l] {
 			if !strings.HasPrefix(n, "test_") && !strings.Contains(n, ".test.") && !strings.Contains(n, ".config.") && n != "setup.py" && n != "conftest.py" {
 				found = append(found, n)
 			}

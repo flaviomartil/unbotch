@@ -105,11 +105,18 @@ func HowToStart(dir string, n plan.Need) string {
 		}
 	}
 	name := plan.ServiceNames[service]
+	how := map[string][2]string{"postgres": {"postgresql", "postgresql"}, "mysql": {"mysql", "mysql"}, "redis": {"redis-server", "redis"}, "mongodb": {"mongod", "mongodb-community"},
+		"rabbitmq": {"rabbitmq-server", "rabbitmq"}, "memcached": {"memcached", "memcached"}, "elasticsearch": {"elasticsearch", "elasticsearch-full"}, "cassandra": {"cassandra", "cassandra"}, "neo4j": {"neo4j", "neo4j"},
+		"nats": {"nats-server", "nats-server"}, "clickhouse": {"clickhouse-server", "clickhouse"}, "mqtt": {"mosquitto", "mosquitto"}, "influxdb": {"influxdb", "influxdb"}, "couchdb": {"couchdb", "couchdb"}}[service]
+	unit, brew := how[0], how[1]
+	if unit == "" {
+		return "Start it in Docker: unbotch up offers to"
+	}
 	switch runtime.GOOS {
 	case "windows":
 		return "Start your " + name + " service (services.msc), or run it in Docker"
 	case "darwin":
-		return "Start it, for example: brew services start " + service
+		return "Start it, for example: brew services start " + brew
 	}
-	return "Start it, for example: sudo systemctl start " + service
+	return "Start it, for example: sudo systemctl start " + unit
 }

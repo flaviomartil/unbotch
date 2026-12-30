@@ -29,6 +29,12 @@ func TestDetectStarters(t *testing.T) {
 			"build.gradle": "plugins {\n\tid 'java'\n\tid 'org.springframework.boot' version '3.5.7'\n}\n", "gradlew": "#!/bin/sh\n"},
 			"bootRun"},
 		{"one file with another name", map[string]string{"hello.py": "print('hi')\n"}, "hello.py"},
+		{"one Elixir file", map[string]string{"hello.exs": "IO.puts(1)\n"}, "elixir hello.exs"},
+		{"one Haskell file", map[string]string{"hello.hs": "main = print 1\n"}, "runghc hello.hs"},
+		{"one Dart file", map[string]string{"hello.dart": "void main() {}\n"}, "dart run hello.dart"},
+		{"one R file", map[string]string{"plot.R": "print(1)\n"}, "Rscript plot.R"},
+		{"a Phoenix app", map[string]string{"mix.exs": "{:phoenix, \"~> 1.8\"}\nmod: {A, []}\n"}, "mix phx.server"},
+		{"a Zig project", map[string]string{"build.zig": "b.addExecutable(.{});\nb.step(\"run\", \"\");"}, "zig build run"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			testkit.InDir(t, testkit.Setup(t, c.files))

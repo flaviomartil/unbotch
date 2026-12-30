@@ -33,7 +33,69 @@ var kindOf = map[string]string{
 
 // partKind says whether unbotch up can run a part: by its run command.
 func partKind(p *plan.Part) string {
-	return kindOf[checks.ToolName(strings.Fields(p.Run + " x")[0])]
+	f := strings.Fields(p.Run + " x")
+	if k := kindOf[checks.ToolName(f[0])]; k != "" {
+		return k
+	}
+	switch l := checks.LangOfCmd(f); l {
+	case "elixir", "dart", "scala", "swift", "zig", "haskell", "clojure", "perl", "lua", "r", "c":
+		return l
+	}
+	if ownProgram.MatchString(f[0]) {
+		return "c" // what its build made: C and C++ mostly
+	}
+	return ""
+}
+
+// ownProgram is a program in the project itself, like ./build/server. A script says its kind.
+var ownProgram = regexp.MustCompile(`^\./(?:[\w.-]+/)*[\w-]+$`)
+
+// builtProgram finds the program a build made when it isn't where run says: Visual Studio puts it
+// in Debug, some projects in bin, and Windows names it .exe.
+func builtProgram(dir, run, goos string) string {
+	f := strings.Fields(run + " ")
+	if len(f) == 0 || !ownProgram.MatchString(f[0]) {
+		return run
+	}
+	rel := strings.TrimPrefix(f[0], "./")
+	folder, name := filepath.Split(filepath.FromSlash(rel))
+	exts := []string{""}
+	if goos == "windows" {
+		exts = []string{".exe", ".bat", ".cmd"}
+	}
+	for _, in := range []string{folder, folder + "Debug", folder + "Release", folder + "bin", folder + "bin/Debug", "build/bin", "build/bin/Debug", "bin"} {
+		for _, e := range exts {
+			at := filepath.Join(filepath.FromSlash(in), name+e)
+			if st, err := os.Stat(filepath.Join(dir, at)); err != nil || st.IsDir() {
+				continue
+			}
+			if at = filepath.ToSlash(at); goos == "windows" {
+				at = strings.ReplaceAll(at, "/", `\`)
+			} else {
+				at = "./" + at
+			}
+			return at + strings.TrimPrefix(run, f[0])
+		}
+	}
+	return run
+}
+
+// inTurn builds .NET parts before they start when there are several. dotnet run builds too, and
+// parts that share a project would write the same files at the same time.
+func inTurn(parts []*plan.UpPart) {
+	var net []*plan.UpPart
+	for _, p := range parts {
+		if m := checks.Find(`^dotnet run( --project \S+)?$`, p.Run); p.Kind == "dotnet" && p.Build == "" && m != nil {
+			net = append(net, p)
+		}
+	}
+	if len(net) < 2 {
+		return
+	}
+	for _, p := range net {
+		p.Build = "dotnet build" + strings.TrimPrefix(strings.TrimPrefix(p.Run, "dotnet run"), " --project")
+		p.Run = "dotnet run --no-build" + strings.TrimPrefix(p.Run, "dotnet run")
+	}
 }
 
 // each changes every command of a part.
@@ -196,6 +258,14 @@ func movePort(p *plan.UpPart, port int) (how string, apply func()) {
 		return "with --port=" + n, func() { p.Run += " --port=" + n }
 	case has(phpServer.String()):
 		return "with php -S on port " + n, func() { p.Run = phpServer.ReplaceAllString(p.Run, "${1}"+n) }
+	case has(`^morbo \S+$`):
+		return "with -l http://*:" + n, func() { p.Run = strings.Replace(p.Run, "morbo ", "morbo -l http://*:"+n+" ", 1) }
+	case has(`^plackup \S+$`):
+		return "with -p " + n, func() { p.Run = strings.Replace(p.Run, "plackup ", "plackup -p "+n+" ", 1) }
+	case has(`^lein ring server(?:-headless)?$`):
+		return "with lein ring server " + n, func() { p.Run += " " + n }
+	case has(`\bport=\d+\)`) && strings.HasPrefix(p.Run, "Rscript -e"):
+		return "with port=" + n, func() { p.Run = regexp.MustCompile(`\bport=\d+\)`).ReplaceAllString(p.Run, "port="+n+")") }
 	case has(`\bmanage\.py runserver\s*$`):
 		return "with runserver " + n, func() { p.Run = strings.TrimSpace(p.Run) + " " + n }
 	}

@@ -2,6 +2,8 @@ package up
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -26,6 +28,71 @@ func checkSummary(warnings int) string {
 	return term.Yellow(fmt.Sprintf("%d warnings", warnings))
 }
 
+// getManager offers to install the package manager tool, which isn't here. It returns why the
+// part can't start without it, or "" once it's installed.
+func getManager(p *plan.UpPart, all []*plan.UpPart, tool string) string {
+	want := ""
+	if name, v := checks.ProjectManager(p.Dir); name == tool {
+		want = v
+	}
+	node := nodeVersionNow()
+	get := rules.ManagerInstall(tool, node, want)
+	missing := tool + " isn't installed, or isn't on your PATH"
+	if len(get.Steps) == 0 {
+		return missing + ". " + get.Note
+	}
+	how := missing + ". To install it: " + get.String()
+	if node != "" {
+		how += ", for Node " + node
+	}
+	if !get.Ready() || !askGet(p, all, tool, fmt.Sprintf("%s isn't installed. Install it with %s?", tool, get)) {
+		return how
+	}
+	if err := get.Run(tool); err != nil {
+		return "couldn't install " + tool + ": " + err.Error()
+	}
+	plan.UpSay(p, "check", "installed "+tool)
+	return ""
+}
+
+// oldYarn offers corepack's yarn when the project asks for yarn 2 or newer and the yarn here is
+// yarn 1, which refuses to run in it.
+func oldYarn(p *plan.UpPart, all []*plan.UpPart) string {
+	tool, want := checks.ProjectManager(p.Dir)
+	if tool != "yarn" || want == "" || strings.HasPrefix(want, "1.") || !strings.HasPrefix(p.Install+p.Run, "yarn") {
+		return ""
+	}
+	c := exec.Command("yarn", "--version") // in the part: corepack's yarn picks the version there
+	c.Dir, c.Env = p.Dir, append(os.Environ(), "COREPACK_ENABLE_DOWNLOAD_PROMPT=0")
+	out, _ := c.CombinedOutput()
+	if v := strings.TrimSpace(string(out)); !strings.HasPrefix(v, "1.") && !strings.Contains(v, "global version of Yarn is 1.") {
+		return ""
+	}
+	get := rules.ManagerInstall("yarn", nodeVersionNow(), want)
+	why := "the project wants yarn " + want + ", and the yarn here is yarn 1. To get it: " + get.String()
+	if !get.Ready() || !askGet(p, all, "yarn "+want, fmt.Sprintf("the project wants yarn %s, and the yarn here is yarn 1. Run %s?", want, get)) {
+		return why
+	}
+	if err := get.Run("yarn"); err != nil {
+		return "couldn't get yarn " + want + ": " + err.Error()
+	}
+	return ""
+}
+
+// askGet asks once whether to install tool: a no for one part is a no for the rest.
+func askGet(p *plan.UpPart, all []*plan.UpPart, tool, q string) bool {
+	for _, o := range all {
+		if checks.Contains(o.Declined, tool) {
+			return false
+		}
+	}
+	if term.Questions.Confirm(p.Name+": "+q) == term.Yes {
+		return true
+	}
+	p.Declined = append(p.Declined, tool)
+	return false
+}
+
 // checkPart checks what a part needs before it starts. It returns why the part can't start,
 // or "", and prints warnings for the rest. taken holds the ports earlier parts claimed.
 func checkPart(p *plan.UpPart, all []*plan.UpPart, taken map[int]string) string {
@@ -47,26 +114,27 @@ func checkPart(p *plan.UpPart, all []*plan.UpPart, taken map[int]string) string 
 			}
 		}
 		if !checks.Has(f[0]) {
-			if f[0] == "pnpm" || f[0] == "yarn" {
-				root := p.Root
-				if root == "" {
-					root = filepath.Dir(p.Dir)
+			if f[0] == "pnpm" || f[0] == "yarn" || f[0] == "bun" {
+				if why := getManager(p, all, f[0]); why != "" {
+					return why
 				}
-				node := nodeVersionNow()
-				how := managerInstall(f[0], node, packageManagerField(root, p.Dir))
-				if !strings.HasPrefix(how, "npm ") && !strings.HasPrefix(how, "corepack ") {
-					return f[0] + " isn't installed, or isn't on your PATH. " + how
+				continue
+			}
+			if get := rules.PyManagerInstall(f[0]); get.Ready() && askGet(p, all, f[0], fmt.Sprintf("%s isn't installed. Install it with %s?", f[0], get)) {
+				if err := get.Run(f[0]); err != nil {
+					return "couldn't install " + f[0] + ": " + err.Error()
 				}
-				if node != "" {
-					how += ", for Node " + node
-				}
-				return f[0] + " isn't installed, or isn't on your PATH. To install it: " + how
+				plan.UpSay(p, "check", "installed "+f[0])
+				continue
 			}
 			if how := rules.ToolInstall(f[0], runtime.GOOS); how != "" {
 				return f[0] + " isn't installed, or isn't on your PATH. To install it: " + how
 			}
 			return f[0] + " isn't installed, or isn't on your PATH"
 		}
+	}
+	if why := oldYarn(p, all); why != "" {
+		return why
 	}
 	if p.Kind == "node" && !checks.Has("node") {
 		return "node isn't installed, or isn't on your PATH"

@@ -2,6 +2,7 @@ package run
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/pritam-ago/unbotch/internal/checks"
@@ -18,6 +19,9 @@ func Loop(t *rules.Target, o checks.Options) int {
 	for round := 0; ; round++ {
 		term.Say(term.Dim("> " + t.String()))
 		r := runOnce(t)
+		if r.Ok() && quietCrash(t, r) {
+			r.Exit = 1
+		}
 		var d *checks.Diagnosis
 		if r.Live != nil && (r.Restart || r.Interrupted) {
 			d = r.Live // found while it ran, and already shown. It has stopped now: offer the fix
@@ -48,7 +52,13 @@ func Loop(t *rules.Target, o checks.Options) int {
 			last = d.Cause
 			d.Print(time.Since(start))
 		}
-		if o.Dry || round >= 8 {
+		if o.Dry {
+			for _, f := range d.Fixes {
+				term.Say("  " + term.Bold(term.Accent("fix")) + "      " + term.Accent(f.Desc) + term.Dim(" (not done: -n only diagnoses)"))
+			}
+			return r.Exit
+		}
+		if round >= 8 {
 			return r.Exit
 		}
 		fix := checks.ChooseFix(d, tried, o)
@@ -64,6 +74,12 @@ func Loop(t *rules.Target, o checks.Options) int {
 		applied = append(applied, *fix)
 		term.Say("")
 	}
+}
+
+// quietCrash: Spring Boot said the app failed to start, and Maven still ended with exit 0, as it
+// does when devtools restarts the app in a thread of its own.
+func quietCrash(t *rules.Target, r *rules.Result) bool {
+	return len(t.SeenPorts) == 0 && !r.Interrupted && strings.Contains(r.Out, ": Application run failed\n")
 }
 
 // endedWithoutPort explains a server that ended with exit 0 and never listened, because the

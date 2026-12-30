@@ -13,18 +13,22 @@ import (
 
 func TestMovePortRubyPHP(t *testing.T) {
 	for run, want := range map[string]string{
-		"ruby bin/rails server":            "ruby bin/rails server -p 3001",
-		"bundle exec puma":                 "bundle exec puma -p 3001",
-		"bundle exec rackup":               "bundle exec rackup -p 3001",
-		"bundle exec jekyll serve":         "bundle exec jekyll serve --port 3001",
-		"php artisan serve":                "php artisan serve --port=3001",
-		"php -S localhost:8000 -t public":  "php -S localhost:3001 -t public",
-		"bundle exec ruby app.rb":          "",
-		"dotnet run":                       "dotnet run -- --urls http://localhost:3001",
-		"dotnet run --project a.csproj":    "dotnet run --project a.csproj -- --urls http://localhost:3001",
-		"dotnet run -- --seed":             "",
-		"php artisan serve --port=8000":    "",
-		"ruby bin/rails server -p 3000 -e": "",
+		"ruby bin/rails server":                 "ruby bin/rails server -p 3001",
+		"bundle exec puma":                      "bundle exec puma -p 3001",
+		"bundle exec rackup":                    "bundle exec rackup -p 3001",
+		"bundle exec jekyll serve":              "bundle exec jekyll serve --port 3001",
+		"php artisan serve":                     "php artisan serve --port=3001",
+		"php -S localhost:8000 -t public":       "php -S localhost:3001 -t public",
+		"morbo script/app":                      "morbo -l http://*:3001 script/app",
+		"plackup app.psgi":                      "plackup -p 3001 app.psgi",
+		"lein ring server-headless":             "lein ring server-headless 3001",
+		`Rscript -e "shiny::runApp(port=3838)"`: `Rscript -e "shiny::runApp(port=3001)"`,
+		"bundle exec ruby app.rb":               "",
+		"dotnet run":                            "dotnet run -- --urls http://localhost:3001",
+		"dotnet run --project a.csproj":         "dotnet run --project a.csproj -- --urls http://localhost:3001",
+		"dotnet run -- --seed":                  "",
+		"php artisan serve --port=8000":         "",
+		"ruby bin/rails server -p 3000 -e":      "",
 	} {
 		p := &plan.UpPart{Part: &plan.Part{Run: run}}
 		how, apply := movePort(p, 3001)

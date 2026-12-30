@@ -6,14 +6,14 @@ site/search.json and site/sitemap.xml. Run from the repo root: python3 tools/err
 With --check SCORE.md [SCORE.md...] it builds nothing. It reads the break test's score tables
 (UNBOTCH_BREAK_OUT) and fails if the pages no longer match them: a problem now fixed or explained
 that has no page, or a page that claims more or less than its score."""
-import html, os, re, sys
+import html, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from errors import E
 from covers import READS, STARTS
 import docs
 
 repo = sys.argv[1]
-BASE = "https://pritam-ago.github.io/unbotch/"
+BASE = "https://unbotch.dev/"
 FIXED = {n for n, e in E.items() if e["does"].startswith("Fixes it")}
 # Which break-test cases cause the failure for real; the rest replay its error text.
 REAL = {int(m.group(1)) for m in re.finditer(r"\{n: (\d+), real: true", open(os.path.join(repo, "break_test.go"), encoding="utf-8").read())}
@@ -67,6 +67,31 @@ TITLE = {
     90: "Cannot find module '@repo/<package>'",
     101: "SyntaxError: The requested module 'node:util' does not provide an export named 'styleText'",
     104: "Express 5 says \"listening on port 3000\", then quits",
+    106: "ERROR: Package 'X' requires a different Python",
+    107: "the configured Python version is newer than PyO3's maximum supported version",
+    108: "BrowserType.launch: Executable doesn't exist",
+    109: "Could not find the GDAL library",
+    110: "Could not find a package configuration file provided by \"X\"",
+    111: "Compatibility with CMake < 3.5 has been removed from CMake",
+    112: "Package X was not found in the pkg-config search path",
+    113: "Unsupported class file major version 69",
+    114: "Unable to find a suitable main class, please add a 'mainClass' property",
+    115: "Bundler::PermissionError: There was an error while trying to write to",
+    116: "ERR_PNPM_IGNORED_BUILDS Ignored build scripts",
+    117: "The SUID sandbox helper binary was found, but is not configured correctly",
+    118: "function main is undeclared in the main package",
+    119: "build constraints exclude all Go files",
+    120: "error NETSDK1147: the following workloads must be installed",
+    121: "Your project targets multiple frameworks. Specify which framework to run using '--framework'",
+    122: "Unchecked dependencies for environment dev",
+    123: "More than one device connected; please specify a device with the '-d <deviceId>' flag",
+    124: "error: no such module 'UIKit'",
+    125: "Error in library(X) : there is no package called ‘X’",
+    126: "Can't locate X.pm in @INC (you may need to install the X module)",
+    127: "module 'lpeg' not found: no field package.preload['lpeg']",
+    128: "error: unused local constant",
+    129: "object X is not a member of package Y",
+    130: "Could not load the Qt platform plugin \"xcb\" in \"\" even though it was found",
 }
 
 rows, sec = {}, None
@@ -104,13 +129,13 @@ HEAD = """<!DOCTYPE html>
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
 <meta property="og:url" content="{url}">
-<meta property="og:image" content="{base}og-2026-12-29.png">
+<meta property="og:image" content="{base}og-2026-12-30.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="{base}og-2026-12-29.png">
+<meta name="twitter:image" content="{base}og-2026-12-30.png">
 <link rel="preload" href="{up}fonts/schibsted-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{up}style.css?v=13">
+<link rel="stylesheet" href="{up}style.css?v=15">
 </head>
 <body>
 <header class="w top">
@@ -259,7 +284,7 @@ idx = f"""<section class="ehero solo w">
   <div>
     <p class="kicker"><a href="../">unbotch</a> · errors</p>
     <h1>{len(E)} errors unbotch knows. <span>Each with its fix.</span></h1>
-    <p class="lede">Setup errors from Node, Go, Python, Docker and databases. Each page has the cause, the fix by hand, and what unbotch does. Only errors it fixed or explained when tested are listed.</p>
+    <p class="lede">Setup and start-up errors from Node, Python, Go, Java, C and C++, .NET, Docker, databases and more. Each page has the cause, the fix by hand, and what unbotch does. Only errors it fixed or explained when tested are listed.</p>
     <nav class="etoc" aria-label="Kinds">{"".join(toc)}</nav>
   </div>
 </section>
@@ -275,9 +300,12 @@ idx = f"""<section class="ehero solo w">
 with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
     f.write(docs.new_tab(HEAD.format(title="Errors unbotch knows: causes and fixes", desc=esc(f"{len(E)} common setup errors from Node, Go, Docker and databases, with the cause, the fix by hand, and what unbotch does."), url=BASE + "errors/", up="../", base=BASE) + idx + FOOT.format(up="../")))
 
-def covers(label, kind, items):
-    lis = "".join(f'<li><svg aria-hidden="true"><use href="icons.svg#{icon}"/></svg>{esc(name)}</li>' for name, icon in items)
-    return f'    <div><h2 class="lab" id="cov-{kind}">{label} <b>{len(items)}</b></h2>\n    <ul aria-labelledby="cov-{kind}">{lis}</ul></div>\n'
+def covers(label, groups):
+    rows = ""
+    for name, items in groups:
+        lis = "".join(f'<li><svg aria-hidden="true"><use href="icons.svg#{icon}"/></svg><span>{esc(n)}</span></li>' for n, icon in items)
+        rows += f'    <div class="r"><h3>{esc(name)}</h3><ul>{lis}</ul></div>\n'
+    return f'    <h2>{label} <b>{sum(not n.startswith('+') for _, items in groups for n, _ in items)}</b></h2>\n{rows}'
 
 
 def put(page, name, block):
@@ -289,14 +317,19 @@ def put(page, name, block):
 home = os.path.join(repo, "site/index.html")
 page = open(home, encoding="utf-8").read()
 page = put(page, "errors-chart", chart)
-page = put(page, "covers", "<!-- covers:start -->\n" + covers("Reads errors from", "reads", READS) + covers("Starts for you", "starts", STARTS) + "<!-- covers:end -->")
+page = put(page, "errors-count", f"<!-- errors-count:start -->{len(E)}<!-- errors-count:end -->")
+page = put(page, "covers", "<!-- covers:start -->\n" + covers("Reads errors from", READS) + covers("Starts for you", STARTS) + "<!-- covers:end -->")
+for name in ("version", "footer-version"):
+    page = put(page, name, f"<!-- {name}:start -->v{VERSION}<!-- {name}:end -->")
+# The line above the title says what the newest release brings, so it's written by hand for each one.
+if f'<p class="rel"><a href="releases/"><b>v{VERSION}</b>' not in page:
+    sys.exit(f"site/index.html: the line above the title isn't about {VERSION}. Say what's new in it.")
 with open(home, "w", encoding="utf-8") as f:
     f.write(docs.new_tab(page))
 
 doc_urls, index = docs.build(repo, HEAD, FOOT, BASE, VERSION)
 # What the search box looks through: each error page, then each part of the docs and each release.
 # k: which kind, t: title, p: the page it's part of, u: its address from the site's top, x: its text.
-import json
 errs = [dict(k="fixes" if n in FIXED else "explains", t=title_of(n), p=rows[n]["section"], u=f"errors/{E[n]['slug']}/",
              x=docs.plain(inline(f"{rows[n]['problem']}. {E[n]['cause']} {' '.join(E[n]['fix'])}"))) for n in sorted(E)]
 with open(os.path.join(repo, "site/search.json"), "w", encoding="utf-8", newline="\n") as f:

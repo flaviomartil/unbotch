@@ -43,11 +43,12 @@ func (p *UpPart) Warn(msg string) {
 // UpPart is a part of the plan as unbotch up sees it.
 type UpPart struct {
 	*Part
-	Kind     string   // "node", "go", "python", "java", "rust", "ruby", "php" or "dotnet"
+	Kind     string   // "node", "go", "python", "java", "rust", "ruby", "php", "dotnet", or a language of checks.LangOfCmd
 	Dir      string   // the part's folder, absolute
 	Root     string   // the project's folder, where RUN.md is
 	Warnings int      // what its check warned about
 	Venv     string   // a Python part's virtual environment, "" when its tool keeps one or it needs none
 	EnvAsked []string // the .env files its check asked about
+	Declined []string // the tools the user said not to install
 	Found    []string // causes its steps already found, like a pinned Node version
 }

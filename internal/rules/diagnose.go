@@ -48,31 +48,57 @@ func Diagnose(t *Target, r *Result) *checks.Diagnosis {
 
 // firstMatch is what the first rule that knows the error in r says, or nil.
 func firstMatch(t *Target, r *Result) *checks.Diagnosis {
-	rules := []rule{notFound, watchLimit, npmScriptRule, nodeTooOld, portRule, envFileRule, envRule, mongooseUndefinedRule, composeNameRule, patternRules, ipv6Local, refused, dbRules, netRules, dockerRules, infraRules}
+	rules := []rule{notFound, watchLimit, wrongManager, npmScriptRule, nodeTooOld, portRule, envFileRule, envRule, mongooseUndefinedRule, composeNameRule, patternRules, ipv6Local, refused, dbRules, netRules, dockerRules, infraRules, plainRules}
 	switch t.Lang {
 	case "python":
-		rules = append(rules, pythonSetup, pythonMore, pythonRules)
+		rules = append(rules, moreLangs("python"), pipClash, pyo3TooOld, tooOldForPython, pythonSetup, pythonMore, pythonRules)
 	case "node":
-		rules = append(rules, nodeMore, installRule, installOutput, resolveRules, nodeRules)
+		rules = append(rules, newFunction, nodeMore, moreLangs("node"), installRule, installOutput, resolveRules, tsImport, nodeRules)
 	case "go":
 		rules = append(rules, goMore, goRules)
 	case "java":
-		rules = append(rules, springRules, javaMore, javaRules)
+		rules = append(rules, springRules, moreLangs("java", "kotlin", "scala"), javaMore, javaRules)
+	case "elixir", "dart", "swift", "zig", "haskell", "perl", "lua", "r":
+		rules = append(rules, moreLangs(t.Lang))
+	case "kotlin", "scala", "clojure": // on the JVM: Java's own errors too
+		rules = append(rules, moreLangs(t.Lang), javaMore, javaRules)
 	case "c":
-		rules = append(rules, cRules)
+		rules = append(rules, cBuild, cRules)
 	case "rust":
-		rules = append(rules, rustSetup, rustRules)
+		rules = append(rules, moreLangs("rust"), rustSetup, rustRules)
 	case "ruby":
 		rules = append(rules, rubyRules)
 	case "php":
-		rules = append(rules, phpRules)
+		rules = append(rules, moreLangs("php"), phpRules)
 	case "dotnet":
-		rules = append(rules, dotnetRules)
+		rules = append(rules, moreLangs("dotnet"), dotnetRules)
 	default: // unknown command: let each language have a look
-		rules = append(rules, dotnetRules, rubyRules, phpRules, pythonSetup, pythonMore, pythonRules, nodeMore, installOutput, resolveRules, nodeRules, goMore, goRules, springRules, javaMore, javaRules, rustSetup, rustRules, cRules)
+		rules = append(rules, moreLangs(moreLangOrder...), dotnetRules, rubyRules, phpRules, newFunction, pipClash, pyo3TooOld, tooOldForPython, pythonSetup, pythonMore, pythonRules, nodeMore, installOutput, resolveRules, tsImport, nodeRules, goMore, goRules, springRules, javaMore, javaRules, rustSetup, rustRules, cBuild, cRules)
 	}
-	rules = append(rules, missingFile, system)
+	rules = append(rules, missingFile, moreLangs("any"), wantsCommand, system)
 	for _, f := range rules {
+		d := f(t, r)
+		if d == nil {
+			continue
+		}
+		if d.Echo { // it only repeats the program's own error: a rule for its tool says more
+			if more := saysMore(t, r); more != nil {
+				return more
+			}
+		} else if ownWords.MatchString(d.Cause) {
+			if test := testsFailed(t, r); test != nil {
+				return test
+			}
+		}
+		return d
+	}
+	return saysMore(t, r)
+}
+
+// saysMore are the rules for what test runners, type checkers, bundlers and settings checkers
+// report. They come last: when a test fails because a package is missing, that's the cause.
+func saysMore(t *Target, r *Result) *checks.Diagnosis {
+	for _, f := range []rule{settingsRule, ownScriptLoop, bundlerCantResolve, tsErrors, failedOutsideTests, testsFailed, taskFailed} {
 		if d := f(t, r); d != nil {
 			return d
 		}
@@ -104,7 +130,7 @@ func Where(t *Target, r *Result) (string, int) {
 		"python": {{`File "([^"]+)", line (\d+)`, true}},
 		"node":   {{`(?m)^(?:file://)?(/[^\s:]+|[A-Za-z]:[\\/][^\s:]+|/[A-Za-z]:/[^\s:]+):(\d+)$`, false}, {`\(?(?:file://)?((?:/|[A-Za-z]:[\\/])[^():\n]+):(\d+):\d+\)?`, false}},
 		"go":     {{`(?m)^\s*((?:[A-Za-z]:)?[^\s:]+\.go):(\d+)`, false}},
-		"java":   {{`(?m)^((?:[A-Za-z]:)?[^\s:]+\.java):(\d+): error`, false}, {`\(([\w$]+\.java):(\d+)\)`, false}},
+		"java":   {{`(?m)^((?:[A-Za-z]:)?[^\s:]+\.java):(\d+): error`, false}, {`\(([\w$]+\.(?:java|kt|scala|clj)):(\d+)\)`, false}},
 		"c":      {{`(?m)^((?:[A-Za-z]:)?[^\s:]+\.\w+):(\d+):\d+: (?:fatal )?error`, false}},
 		"rust":   {{`--> ([^\s:]+):(\d+)`, false}, {`panicked at ([^\s:]+):(\d+)`, false}},
 	}
@@ -165,6 +191,12 @@ func notFound(t *Target, r *Result) *checks.Diagnosis {
 		d.Advise("install it with: winget install ezwinports.make   (Makefiles written for Linux may still need Git Bash)")
 	} else if n == "mvn" || n == "gradle" || n == "java" || n == "go" || n == "node" || n == "gcc" || n == "g++" || n == "rustc" {
 		d.Advise("install %s, then open a new terminal so PATH is refreshed", n)
+	} else if checks.Contains(managers, n) {
+		offerManager(d, n)
+	} else if missingPyTool(t, d, n) {
+		return d
+	} else if g := PyManagerInstall(n); g.Ready() {
+		d.Fixes = []checks.Fix{{Desc: "install " + n + ": " + g.String(), Does: "installs " + n + " for every project on this computer", Apply: func() error { return g.Run(n) }}}
 	} else if how := ToolInstall(n, runtime.GOOS); how != "" {
 		for _, l := range []struct{ file, tool string }{{"uv.lock", "uv"}, {"poetry.lock", "poetry"}, {"Pipfile", "pipenv"}} {
 			if l.tool == n && checks.Exists(l.file) {
@@ -183,6 +215,9 @@ func notFound(t *Target, r *Result) *checks.Diagnosis {
 
 // closestTool is the common tool n is a typo for: one letter off, or two letters swapped.
 func closestTool(n string) string {
+	if checks.Contains(commonTools, n) {
+		return "" // it's spelled right: pnpm isn't a typo of npm
+	}
 	if c := checks.Closest(n, commonTools); c != "" {
 		return c
 	}
@@ -208,12 +243,12 @@ var ReadsPort = regexp.MustCompile(`process\.env\.PORT\b|process\.env\[["']PORT[
 	`\b(?i:(?:get|lookup|must|read|load|default)\w*env|env)\w*\(\s*["']PORT["']|\benv(?:config)?:"PORT[",]`)
 
 func portRule(t *Target, r *Result) *checks.Diagnosis {
-	if !regexp.MustCompile(`(?i)EADDRINUSE|address already in use|already running on port \d+|port \d+ (is|was) (already )?in use|only one usage of each socket|forbidden by its access permissions|WinError 100(48|13)|EACCES.*:\d+|listen tcp.*(bind|permission)|BindException|port is already allocated|A server is already running on port`).MatchString(r.Out) {
+	if !regexp.MustCompile(`(?i)EADDRINUSE|address already in use|already running on port \d+|port \d+ (?:(is|was) )?(already )?in use|only one usage of each socket|forbidden by its access permissions|WinError 100(48|13)|\bEACCES\b.*:\d+|listen tcp.*(bind|permission)|BindException|port is already allocated|Failed to create server socket \(|A server is already running on port`).MatchString(r.Out) {
 		return nil
 	}
 	port := 0
-	for _, re := range []string{`(?i)EADDRINUSE[^\n]*?:(\d{2,5})\b`, `EACCES[^\n]*?:(\d{2,5})\b`, `listen tcp[^\n]*?:(\d{2,5}): bind`, `Bind for [^\s]*?:(\d{2,5}) failed`,
-		`(?i)Failed to listen on \S+?:(\d{2,5}) `, `(?i)port (\d{2,5}) (?:is|was)`, `(?i)already running on port (\d{2,5})`, `(?i)in use[^\n]*?:(\d{2,5})\b`, `(?i):(\d{2,5})[^\n]*in use`, `\('[^']*', (\d{2,5})\)`} {
+	for _, re := range []string{`Failed to create server socket [^\n]*port = (\d{2,5})`, `(?i)EADDRINUSE[^\n]*?:(\d{2,5})\b`, `EACCES[^\n]*?:(\d{2,5})\b`, `listen tcp[^\n]*?:(\d{2,5}): bind`, `Bind for [^\s]*?:(\d{2,5}) failed`,
+		`(?i)Failed to listen on \S+?:(\d{2,5}) `, `(?i)port (\d{2,5}) (?:is|was|already) `, `(?i)already running on port (\d{2,5})`, `(?i)in use[^\n]*?:(\d{2,5})\b`, `(?i):(\d{2,5})[^\n]*in use`, `\('[^']*', (\d{2,5})\)`} {
 		if m := checks.Find(re, r.Out); m != nil {
 			port, _ = strconv.Atoi(m[1])
 			break
@@ -307,7 +342,7 @@ func envRule(t *Target, r *Result) *checks.Diagnosis {
 	}
 	name := ""
 	// Python: KeyError coming from os.environ
-	if m := checks.Find(`KeyError: '(\w+)'`, r.Out); m != nil && strings.Contains(r.Out, "environ") {
+	if m := checks.Find(`KeyError: '(\w+)'`, r.Out); m != nil && regexp.MustCompile(`\benviron\b`).MatchString(r.Out) {
 		name = m[1]
 	}
 	env := checks.ParseEnvFile(".env")
@@ -335,6 +370,13 @@ func envRule(t *Target, r *Result) *checks.Diagnosis {
 	if name == "" || t.HasEnv(name) {
 		return nil
 	}
+	return missingEnv(t, name)
+}
+
+// missingEnv says a setting isn't set, and where its value could come from: a .env nothing
+// loaded, a sample, or the command line.
+func missingEnv(t *Target, name string) *checks.Diagnosis {
+	env := checks.ParseEnvFile(".env")
 	d := &checks.Diagnosis{Cause: "the environment variable " + name + " isn't set"}
 	if f, n, _ := checks.Grep(regexp.MustCompile(`["'.]` + name + `\b`)); f != "" {
 		d.File, d.Line = f, n
@@ -400,12 +442,18 @@ var portServices = map[string]string{"5432": "PostgreSQL", "3306": "MySQL", "637
 	"5672": "RabbitMQ", "9092": "Kafka", "9200": "Elasticsearch", "11434": "Ollama", "2375": "Docker"}
 
 func refused(t *Target, r *Result) *checks.Diagnosis {
-	if !regexp.MustCompile(`(?i)ECONNREFUSED|connection refused|actively refused|WinError 10061`).MatchString(r.Out) {
+	if !regexp.MustCompile(`(?i)ECONNREFUSED|connection refused|actively refused|WinError 10061|Can't create a connection to host`).MatchString(r.Out) {
 		return nil
 	}
 	m := checks.Find(`(?i)(?:ECONNREFUSED|refused|dial tcp|connect(?:ion)? to|host)[^\n]*?((?:\d{1,3}\.){3}\d{1,3}|localhost|\[?::1\]?):(\d{2,5})`, r.Out)
+	if m == nil { // Dart
+		m = checks.Find(`Connection refused [^\n]*address = ([\w.:]+), port = (\d{2,5})`, r.Out)
+	}
 	if m == nil { // Laravel: Host: 127.0.0.1, Port: 3306. Ruby: for "127.0.0.1" port 5432
 		m = checks.Find(`(?i)(?:Host: |for ")((?:\d{1,3}\.){3}\d{1,3}|localhost|::1)(?:, Port: |" port )(\d{2,5})`, r.Out)
+	}
+	if m == nil { // pg8000
+		m = checks.Find(`connection to host (\S+) and port (\d{2,5})`, r.Out)
 	}
 	if m == nil {
 		return &checks.Diagnosis{Cause: "it tried to connect to a server that isn't accepting connections",
@@ -456,8 +504,12 @@ func refused(t *Target, r *Result) *checks.Diagnosis {
 func missingFile(t *Target, r *Result) *checks.Diagnosis {
 	name := ""
 	for _, re := range []string{`ENOENT: no such file or directory, \w+ '([^']+)'`, `No such file or directory: '([^']+)'`,
-		`open ([^\n:]+): (?:no such file|The system cannot find)`, `(?:FileNotFoundException|NoSuchFileException): ([^\n(]+)`,
-		`cannot find the (?:file|path) specified: '([^']+)'`} {
+		`(?:open|\bstat) ([^\n:]+): (?:no such file|The system cannot find)`, `failed to (?:read|open|load) ([^\n:]+): No such file or directory \(os error 2\)`, `(?:FileNotFoundException|NoSuchFileException): ([^\n(]+)`,
+		`Could not find (?:file|a part of the path) '([^']+)'`, // .NET
+		`cannot find the (?:file|path) specified: '([^']+)'`,
+		`\(File\.Error\) could not [a-z ]+"([^"]+)": no such file`, `Cannot open file, path = '([^']+)' \(OS Error: No such file`, // Elixir, Dart
+		`: ([^\s:]+): openFile: does not exist`, `Can't open perl script "([^"]+)": No such file`, `cannot open file '([^']+)': No such file`, // Haskell, Perl, R
+		`(?m)lua\S*: cannot open (\S+)$`, `No such file or directory @ \w+ - ([^\n(]+?) \(Errno::ENOENT\)`} {
 		if m := checks.Find(re, r.Out); m != nil {
 			name = strings.TrimSpace(m[1])
 			break
@@ -563,11 +615,11 @@ func system(t *Target, r *Result) *checks.Diagnosis {
 		return d
 	}
 	switch {
-	case regexp.MustCompile(`(?i)ENOSPC|no space left|not enough space on the disk`).MatchString(r.Out):
+	case regexp.MustCompile(`(?i)\bENOSPC\b|no space left|not enough space on the disk`).MatchString(r.Out):
 		return &checks.Diagnosis{Cause: "the disk is full", Advice: []string{"free some space, then run it again"}}
-	case regexp.MustCompile(`(?i)permission denied|EACCES|EPERM|access is denied|WinError 5\b`).MatchString(r.Out):
+	case regexp.MustCompile(`(?i)permission denied|\bEACCES\b|\bEPERM\b|access is denied|WinError 5\b`).MatchString(r.Out):
 		d := &checks.Diagnosis{Cause: "the system refused access to a file"}
-		if m := checks.Find(`(?i)(?:EACCES|EPERM)[^\n']*'([^']+)'|Permission denied: '([^']+)'|open ([^\n:]+): permission`, r.Out); m != nil {
+		if m := checks.Find(`(?i)(?:EACCES|EPERM)[^\n']*'([^']+)'|Permission denied: '([^']+)'|(?:open|mkdir|create|remove|chmod|stat) ([^\n:]+): permission`, r.Out); m != nil {
 			f := m[1] + m[2] + m[3]
 			d.Cause += ": " + f
 			plan.TracePathToEnv(d, f)

@@ -495,14 +495,37 @@ a[target="_blank"]::after { content: "\2009\2197"; content: "\2009\2197" / " (op
 @media (max-width: 400px) { .cmd-bar button { padding: 0 10px; font-size: 14px; } .cmd .cp { min-width: 0; } }
 
 /* ---------- What it covers, with each one's mark ---------- */
-.strip .w { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 32px 56px; padding-top: 34px; padding-bottom: 38px; }
-.strip .lab { display: block; margin: 0 0 16px; letter-spacing: .06em; line-height: 1.5; }
-.strip .lab b { color: var(--brick); font-weight: 600; }
-.strip ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
-.strip li { display: flex; align-items: center; gap: 9px; margin: 0; padding: 7px 13px 7px 10px; background: var(--paper); font-size: 15px; font-weight: 600; white-space: nowrap; }
-.strip svg { flex: none; width: 17px; height: 17px; fill: var(--soft); }
-@media (max-width: 860px) { .strip .w { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 640px) { .strip ul { gap: 6px; } .strip li { font-size: 14px; padding: 6px 10px 6px 8px; } }
+.strip .w { padding-top: 48px; padding-bottom: 52px; }
+.cov { border: 1px solid var(--line); background: var(--paper); }
+.cov h2 { display: flex; justify-content: space-between; align-items: baseline; padding: 15px 20px; font-size: 19px; line-height: 1.2; letter-spacing: -.01em; border-bottom: 1px solid var(--line); }
+.cov .r + h2 { border-top: 1px solid var(--line); }
+.cov h2 b { font: 600 15px var(--mono); letter-spacing: 0; color: var(--brick); }
+.cov .r { display: grid; grid-template-columns: 164px minmax(0, 1fr); }
+.cov .r + .r { border-top: 1px solid var(--rule); }
+.cov h3 { margin: 0; padding: 14px 0 14px 20px; font: 400 13.5px/24px var(--mono); letter-spacing: 0; color: var(--soft); border-right: 1px solid var(--rule); }
+.cov .r ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); list-style: none; margin: 0; padding: 8px 0 8px 20px; }
+.cov .r li { position: relative; z-index: 0; display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 0; font-size: 15px; font-weight: 600; white-space: nowrap; transition: color .2s; }
+.cov svg { flex: none; width: 17px; height: 17px; fill: var(--soft); }
+/* The one you point at fills from the left, and its mark gives a small hop */
+.cov .r li::before { content: ""; position: absolute; z-index: -1; inset: 1px 6px 1px -8px; background: var(--brick); transform: scaleX(0); transform-origin: right; transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+.cov svg { transition: fill .2s; }
+@media (hover: hover) {
+  .cov .r li:hover { color: var(--bg); }
+  .cov .r li:hover::before { transform: none; transform-origin: left; }
+  .cov .r li:hover svg { fill: var(--bg); animation: hop .4s cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes hop { 40% { transform: translateY(-3px) scale(1.18) rotate(-8deg); } }
+@media (max-width: 700px) {
+  .cov .r { display: block; }
+  .cov h2 { padding: 13px 16px; }
+  .cov h3 { border: 0; padding: 12px 16px 0; }
+  .cov .r ul { padding: 4px 16px 10px; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
+}
+@media (max-width: 370px) {
+  .cov .r ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cov .r li { font-size: 14px; gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .cov .r li, .cov .r li::before, .cov svg { transition: none; } .cov .r li:hover svg { animation: none; } }
 
 /* ---------- Downloads ---------- */
 .dl-h { font-size: clamp(22px, 2.4vw, 28px); font-weight: 800; letter-spacing: -.03em; line-height: 1.1; margin: 52px 0 20px; }
@@ -615,7 +638,7 @@ a[target="_blank"]::after { content: "\2009\2197"; content: "\2009\2197" / " (op
 /* ---------- Every block has the panels' 1px line, with rules between its parts ---------- */
 :root { --line: var(--ink); --t-rule: #33302b; }
 @media (prefers-color-scheme: dark) { :root { --line: #6d665d; } }
-.panel, .cmd, .row, .card, .cx, .cmds, .doc .code, .strip li, .etoc a, .find, .btn { border: 1px solid var(--line); }
+.panel, .cmd, .row, .card, .cx, .cmds, .doc .code, .etoc a, .find, .btn { border: 1px solid var(--line); }
 .cmd { border-color: var(--ink); }
 .btn.pri { border-color: var(--brick); }
 .row > .panel.fixp { border: 0; border-left: 1px solid var(--line); }
@@ -703,4 +726,14 @@ a[target="_blank"]::after { content: "\2009\2197"; content: "\2009\2197" / " (op
   .release .full { padding: 0 16px; }
   .doc:not(.rels) .doc-b > ul:not(.cols, .nots) > li { padding: 11px 14px 12px 34px; }
   .doc:not(.rels) .doc-b > ul:not(.cols, .nots) > li::before { left: 14px; }
+}
+
+/* The side list never shows a scroll bar. On a short screen its rows close up, so most lists fit
+   whole; a longer one still scrolls, and site.js keeps the current row in view. */
+.doc.has-toc .toc { scrollbar-width: none; }
+.doc.has-toc .toc::-webkit-scrollbar { display: none; }
+@media (min-width: 981px) and (max-height: 900px) {
+  .doc.has-toc .toc { max-height: calc(100vh - 104px); }
+  .doc.has-toc .toc .lab { padding: 8px 14px; }
+  .doc.has-toc .toc a { padding: 5px 10px 5px 14px; font-size: 13.5px; line-height: 1.3; }
 }

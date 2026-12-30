@@ -236,7 +236,7 @@ var harmless = regexp.MustCompile(`(?i)^(\d+|true|false|yes|no|on|off|null|none|
 
 var (
 	privateKey = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`)
-	urlLogin   = regexp.MustCompile(`([a-zA-Z][\w+.-]*://[^:/\s@]+):([^@/\s]+)@`)
+	urlLogin   = regexp.MustCompile(`([a-zA-Z][\w+.-]*://[^:/\s@]*):([^@/\s]+)@`)
 	tokens     = regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|npm_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|` +
 		`[sr]k_(?:live|test)_[A-Za-z0-9]{10,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[\w-]{30,}|` +
 		`eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+)`)
@@ -248,33 +248,24 @@ var (
 	email = regexp.MustCompile(`\b[\w.+-]+@(?:[\w-]+\.)+[A-Za-z]{2,}\b`)
 )
 
-// redact removes secrets and personal details from s: .env values, secret-looking
-// environment variables, passwords in URLs, tokens and keys, the user's name in paths,
-// the computer's name and email addresses.
-func redact(s string, env map[string]string) (string, removed) {
+// secretName is what a variable that holds a secret is called.
+var secretName = regexp.MustCompile(`(?i)TOKEN|SECRET|PASSWORD|PASSWD|KEY|AUTH|CREDENTIAL|PRIVATE|SESSION|COOKIE`)
+
+func replaceCounting(s string, re *regexp.Regexp, with string, count *int) string {
+	return re.ReplaceAllStringFunc(s, func(m string) string {
+		*count++
+		return re.ReplaceAllString(m, with)
+	})
+}
+
+// redactSecrets is the part of redact that takes out secrets: vals, passwords in URLs, tokens
+// and keys. auth finds the ones in headers.
+func redactSecrets(s string, vals []string, auth *regexp.Regexp) (string, removed) {
 	var n removed
-	replace := func(re *regexp.Regexp, with string, count *int) {
-		s = re.ReplaceAllStringFunc(s, func(m string) string {
-			*count++
-			return re.ReplaceAllString(m, with)
-		})
-	}
+	replace := func(re *regexp.Regexp, with string, count *int) { s = replaceCounting(s, re, with, count) }
 	replace(privateKey, "<private key removed>", &n.secrets)
 	replace(urlLogin, "$1:<redacted>@", &n.urls)
 
-	// Values from .env and from secret-looking variables, also in their URL-encoded forms.
-	var vals []string
-	for _, v := range env {
-		if len(v) >= 4 && !harmless.MatchString(v) {
-			vals = append(vals, v)
-		}
-	}
-	secretName := regexp.MustCompile(`(?i)TOKEN|SECRET|PASSWORD|PASSWD|KEY|AUTH|CREDENTIAL|PRIVATE|SESSION|COOKIE`)
-	for _, e := range os.Environ() {
-		if k, v, _ := strings.Cut(e, "="); secretName.MatchString(k) && len(v) >= 6 {
-			vals = append(vals, v)
-		}
-	}
 	sort.Slice(vals, func(i, j int) bool { return len(vals[i]) > len(vals[j]) }) // longest first
 	for _, v := range vals {
 		quoted := strings.Trim(strconv.Quote(v), `"`) // as it looks inside JSON or a Go error
@@ -286,9 +277,29 @@ func redact(s string, env map[string]string) (string, removed) {
 		}
 	}
 	replace(tokens, "<redacted>", &n.secrets)
-	replace(authHeader, "$1<redacted>", &n.secrets)
+	replace(auth, "$1<redacted>", &n.secrets)
 	replace(keyValue, "$1$2<redacted>", &n.secrets)
+	return s, n
+}
 
+// redact removes secrets and personal details from s: .env values, secret-looking
+// environment variables, passwords in URLs, tokens and keys, the user's name in paths,
+// the computer's name and email addresses.
+func redact(s string, env map[string]string) (string, removed) {
+	// Values from .env and from secret-looking variables, also in their URL-encoded forms.
+	var vals []string
+	for _, v := range env {
+		if len(v) >= 4 && !harmless.MatchString(v) {
+			vals = append(vals, v)
+		}
+	}
+	for _, e := range os.Environ() {
+		if k, v, _ := strings.Cut(e, "="); secretName.MatchString(k) && len(v) >= 6 {
+			vals = append(vals, v)
+		}
+	}
+	s, n := redactSecrets(s, vals, authHeader)
+	replace := func(re *regexp.Regexp, with string, count *int) { s = replaceCounting(s, re, with, count) }
 	// Personal details: the home folder, user names in paths, the user and computer names.
 	if home, err := os.UserHomeDir(); err == nil && len(home) > 3 {
 		for _, h := range []string{home, strings.ReplaceAll(home, `\`, "/")} {

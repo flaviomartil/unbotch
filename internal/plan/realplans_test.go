@@ -19,6 +19,25 @@ var realPlans = []struct {
 		"src/redis.ts": "const enabled = !!process.env.REDIS_URL;\n",
 		"src/kafka.ts": "const enabled = Boolean(process.env.KAFKA_URL && process.env.KAFKA_BROKER);\n"},
 		[]string{"needs postgres", "optional kafka, redis", "used only when REDIS_URL is set, src/redis.ts:1"}, []string{`":6379"`}},
+	{"a template's own files aren't the project", map[string]string{
+		"tool.py": "print(1)\n", "requirements.txt": "cookiecutter\n",
+		"{{cookiecutter.project_name}}/pyproject.toml": "[project]\nname = \"{{ cookiecutter.project_name }}\"\n", "{{cookiecutter.project_name}}/main.py": "print(1)\n",
+		"templates/Gemfile": "gem 'nesta'\n<% if @options['vlad'] %>gem 'vlad'<% end %>\n", "templates/config.ru": "run App\n"},
+		nil, []string{"cookiecutter.project_name", "folder templates"}},
+	{"a program for several .NET versions", map[string]string{
+		"Api.csproj": `<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFrameworks>net9.0;net10.0;net8.0</TargetFrameworks></PropertyGroup></Project>`},
+		[]string{"run dotnet run --framework net10.0"}, nil},
+	{"a web library in .NET", map[string]string{
+		"Mvc.csproj": `<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Library</OutputType></PropertyGroup></Project>`},
+		[]string{"only libraries"}, []string{"dotnet run"}},
+	{"a program behind a build tag, in a library's folder", map[string]string{
+		"go.mod": "module x.com/gocql\n\ngo 1.24\n", "session.go": "package gocql\n", "gen.go": "//go:build genhostinfo\n\npackage main\n\nfunc main() {}\n"},
+		[]string{"only libraries"}, []string{"go run ."}},
+	{"a Maven module its parent doesn't list", map[string]string{
+		"pom.xml": "<project><artifactId>all</artifactId><modules><module>core</module></modules></project>", "core/pom.xml": "<project><artifactId>core</artifactId></project>",
+		"bench/pom.xml":              "<project><artifactId>bench</artifactId><build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build><dependencies><dependency><groupId>x</groupId><artifactId>core</artifactId></dependency></dependencies></project>",
+		"bench/src/main/java/B.java": "@SpringBootApplication\nclass B { public static void main(String[] a) {} }\n"},
+		[]string{"folder bench"}, []string{"-pl :bench"}},
 	{"a service the code insists on is needed", map[string]string{
 		"package.json": `{"name":"q","scripts":{"start":"node a.js"},"dependencies":{"redis":"5"}}`,
 		"a.js":         "if (!process.env.REDIS_URL) throw new Error('set REDIS_URL');\n"},
@@ -146,6 +165,36 @@ var realPlans = []struct {
 	{"a database's port in a script isn't the program's", map[string]string{
 		"package.json": `{"name":"d","scripts":{"dev":"node a.js"}}`, "scripts/check.ts": "const port = url.port || \"5432\";\n"},
 		nil, []string{"port 5432"}},
+}
+
+// A dev server's proxy on port 9000 is the project's own API, not MinIO (libredesk), and the
+// addresses a test helper uses aren't the app's.
+func TestAddressesThatAreNotNeeds(t *testing.T) {
+	root := testkit.Setup(t, map[string]string{"web/package.json": `{"scripts":{"dev":"vite"}}`, "web/vite.config.js": "export default { server: { proxy: { '/api': { target: 'http://127.0.0.1:9000' } } } }\nconst ws = process.env.WS || 'ws://127.0.0.1:9000'\n",
+		"api/go.mod": "module a\n", "api/internal/testutil/db.go": "const dsn = \"postgres://a:b@localhost:5433/x\"\n"})
+	if ns := FindNeeds(root, "web", nil, []int{5173}); len(ns) > 0 {
+		t.Errorf("web: %+v", ns)
+	}
+	if ns := FindNeeds(root, "api", nil, nil); len(ns) > 0 {
+		t.Errorf("api: %+v", ns)
+	}
+}
+
+func TestMavenModules(t *testing.T) {
+	root := testkit.Setup(t, map[string]string{
+		"pom.xml":                   "<project><groupId>cn.li</groupId><artifactId>all</artifactId><modules><module>core</module><module>api</module></modules><properties><x>spring-boot</x></properties></project>",
+		"mvnw":                      "",
+		"core/pom.xml":              "<project><parent><groupId>cn.li</groupId><artifactId>all</artifactId></parent><artifactId>core</artifactId><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter</artifactId></dependency></dependencies></project>",
+		"core/src/main/java/A.java": "class A {}\n",
+		"api/pom.xml":               "<project><parent><groupId>cn.li</groupId><artifactId>all</artifactId></parent><artifactId>api</artifactId><dependencies><dependency><groupId>cn.li</groupId><artifactId>core</artifactId></dependency></dependencies><build><plugins><plugin><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build></project>",
+		"api/src/main/java/B.java":  "@SpringBootApplication\nclass B { public static void main(String[] a) {} }\n",
+	})
+	got := ScanProject(root).Explain()
+	for _, w := range []string{"../mvnw -f ../pom.xml -pl :api -am install -DskipTests", "../mvnw spring-boot:run", "Libraries, nothing to run: core"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q:\n%s", w, got)
+		}
+	}
 }
 
 func TestRealPlans(t *testing.T) {

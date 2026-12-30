@@ -254,7 +254,7 @@ func addressesIn(s, keyHint string) []Need {
 // speaksHTTP: an http address on a service's usual port is that service only when it speaks HTTP.
 // Port 9000 is many programs' own, so it takes a setting's name to say S3.
 func speaksHTTP(svc, scheme string) bool {
-	return (scheme != "http" && scheme != "https") || httpServices[svc]
+	return !checks.Contains([]string{"http", "https", "ws", "wss"}, scheme) || httpServices[svc]
 }
 
 // httpServices speak HTTP on a port of their own.
@@ -413,6 +413,9 @@ var placeholderHost = regexp.MustCompile(`(?i)^(?:host|hostname|your[-_.]?host(?
 // pluginDir holds one file per outside system a program can talk to: none of them is a need.
 var pluginDir = regexp.MustCompile(`^(?:engines|plugins|connectors|integrations|adapters|providers|datasources)$`)
 
+// testHelpers holds code only tests use.
+var testHelpers = regexp.MustCompile(`(?i)^(?:test[-_]?(?:utils?|helpers?|support)?|tests|__tests__|e2e|spec|mocks?)$`)
+
 // sourceAddresses finds service addresses written in quotes in a part's source, three folders
 // deep, outside tests and dependencies.
 func sourceAddresses(dir string, found func(file string, line int, n Need)) {
@@ -423,7 +426,7 @@ func sourceAddresses(dir string, found func(file string, line int, n Need)) {
 		}
 		rel, _ := filepath.Rel(dir, p)
 		if e.IsDir() {
-			if p != dir && (scanSkip[e.Name()] || strings.HasPrefix(e.Name(), ".") || strings.Count(filepath.ToSlash(rel), "/") >= 2 || otherProgram(dir, p) || pluginDir.MatchString(e.Name())) {
+			if p != dir && (scanSkip[e.Name()] || strings.HasPrefix(e.Name(), ".") || strings.Count(filepath.ToSlash(rel), "/") >= 2 || otherProgram(dir, p) || pluginDir.MatchString(e.Name()) || testHelpers.MatchString(e.Name())) {
 				return filepath.SkipDir
 			}
 			return nil
