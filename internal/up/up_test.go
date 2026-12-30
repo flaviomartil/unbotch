@@ -3,6 +3,7 @@ package up
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ func trapProject(t *testing.T) string {
 	return testkit.Setup(t, map[string]string{
 		"RUN.md": "# Shop\n\n## web\n- folder: web\n- install: npm install\n- run: npm run dev\n- port: 5173\n- after: api\n\n" +
 			"## api\n- folder: api\n- install: go mod download\n- setup: " + touch + "\n- build: go build ./...\n- test: go test ./...\n- run: go run .\n- port: 8080\n\n" +
-			"## ml\n- folder: ml\n- install: pip install -r requirements.txt\n- run: python serve.py\n",
+			"## ml\n- folder: ml\n- install: pip install -r requirements.txt\n- run: python serve.py\n\n## site\n- folder: site\n- run: mix phx.server\n",
 		"web/package.json": `{"scripts":{"preinstall":"` + strings.ReplaceAll(touch, `"`, `\"`) + `","dev":"vite"}}`,
 		"api/go.mod":       "module api\n\ngo 1.22\n",
 		"api/main.go":      "package main\n\nimport \"os\"\n\nfunc main() { os.WriteFile(\"ran\", nil, 0o644) }\n",
@@ -34,7 +35,7 @@ func TestUpDryRun(t *testing.T) {
 	t.Setenv("UNBOTCH_CONFIG_DIR", t.TempDir())
 	out, code, _ := testkit.RunIn(t, dir, "-n", "up")
 	for _, w := range []string{"Nothing will run", "api", "web", "go mod download", "go build ./...", "go test ./...", "go run .",
-		"ask first", "waits for api", "ml: skipped, unbotch up runs Node and Go parts only"} {
+		"ask first", "waits for api", "make a virtual environment: .venv", "python serve.py", "site: skipped, unbotch up runs Node, Go, Python, Java, Rust, Ruby, PHP and .NET parts only"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("missing %q in:\n%s", w, out)
 		}
@@ -260,5 +261,37 @@ func TestUpEmptyEnvValues(t *testing.T) {
 	testkit.CaptureStderr(t, func() { checkPart(part("ok"), nil, map[int]string{}) })
 	if len(q.Waited) != 0 {
 		t.Errorf("nothing empty, nothing to wait for: %q", q.Waited)
+	}
+}
+
+// Nothing could be done about a busy port: say what the user can do, and why no other port was offered.
+func TestUpBusyPortAdvice(t *testing.T) {
+	p := &plan.UpPart{Part: &plan.Part{Name: "app", Folder: "app", Run: "go run .", Port: 8080}, Kind: "go",
+		Dir: testkit.Setup(t, map[string]string{"main.go": "package main\n\nfunc main() {}\n", ".env": "PORT=8080\n"})}
+	d := &checks.Diagnosis{Cause: "port 8080 is already in use"}
+	d.Advise("stop it from an admin PowerShell: Stop-Service 'PEMHTTPD-x64'")
+	out := testkit.CaptureStderr(t, func() { busyAdvice(p, []*plan.UpPart{p}, 8080, true, d) })
+	for _, want := range []string{"Stop-Service 'PEMHTTPD-x64'", "or change PORT in app/.env"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %q in:\n%s", want, out)
+		}
+	}
+}
+
+// npm starts Tauri, but Tauri needs Rust.
+func TestUpTauriNeedsRust(t *testing.T) {
+	bin := t.TempDir() // Node and npm only have to be found: nothing runs
+	for _, tool := range []string{"node", "npm"} {
+		if runtime.GOOS == "windows" {
+			tool += ".cmd"
+		}
+		if err := os.WriteFile(filepath.Join(bin, tool), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
+	p := &plan.UpPart{Part: &plan.Part{Name: "pc", Folder: ".", Run: "npm run tauri dev"}, Kind: "node", Dir: t.TempDir()}
+	if why := checkPart(p, []*plan.UpPart{p}, map[int]string{}); !strings.Contains(why, "Rust isn't installed") || !strings.Contains(why, "rustup.rs") {
+		t.Errorf("got %q", why)
 	}
 }

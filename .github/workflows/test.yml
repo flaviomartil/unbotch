@@ -42,7 +42,19 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: go test -v -p 1 -timeout 30m -run 'TestReal' ./...
+      - run: go test -v -p 1 -timeout 30m -run 'TestReal' -skip 'TestRealWider' ./...
+        env:
+          UNBOTCH_TEST_DOCKER: "1"
+  wider-services:
+    # The services added after 0.9, whose images are big: a job of their own, beside the others.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - run: go test -v -p 1 -timeout 30m -run 'TestRealWider' ./internal/services
         env:
           UNBOTCH_TEST_DOCKER: "1"
   break:
@@ -70,6 +82,24 @@ jobs:
           UNBOTCH_BREAK_OUT: ${{ runner.temp }}/held.md
       - run: Get-Content "$env:RUNNER_TEMP/held.md" | Add-Content $env:GITHUB_STEP_SUMMARY
         if: always()
+      # The site's error pages must say what these scores say: fails on a newly fixed or
+      # explained problem with no page, or a page that now claims more or less than its score.
+      - run: python tools/errorpages/build.py . --check "$env:RUNNER_TEMP/score.md" "$env:RUNNER_TEMP/held.md"
+        if: always()
+  error-pages:
+    # site/errors/, the doc pages (docs/*.md and two README sections), site/sitemap.xml and the
+    # error table unbotch explain uses (internal/explain/pages.go) are built by tools/errorpages:
+    # fails if they weren't rebuilt after a change to their sources.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 tools/errorpages/build.py .
+      - run: |
+          if [ -n "$(git status --porcelain -- site internal/explain/pages.go)" ]; then
+            git status --short -- site internal/explain/pages.go
+            echo "::error::The site pages are out of date. Run python3 tools/errorpages/build.py . and commit site/ and internal/explain/pages.go."
+            exit 1
+          fi
   test:
     strategy:
       fail-fast: false

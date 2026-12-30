@@ -4,21 +4,34 @@ package checks
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
+	"github.com/pritam-ago/unbotch/internal/learn"
 	"github.com/pritam-ago/unbotch/internal/term"
 )
 
 type Options struct{ Yes, Dry bool }
 
-// Fix is one change unbotch can make. Safe ones may run under -y.
+// Fix is one change unbotch can make. Safe ones change this run only, like a variable or a flag,
+// so they may run under -y. Every other one says what it does beyond this run, and is asked about.
 type Fix struct {
 	Desc  string
 	Keep  string // how to make a this-run-only fix permanent
 	Safe  bool
+	Does  string // what it does beyond this run: Installs, or its own words
 	Apply func() error
 }
+
+// What fixes do beyond this run, in the words the question uses.
+const (
+	Installs    = "downloads packages, and may run their install scripts"
+	RunsProject = "runs this project's own commands"
+)
+
+// Auto says whether -y may apply it without asking.
+func (f Fix) Auto() bool { return f.Safe && f.Does == "" }
 
 type Diagnosis struct {
 	Cause  string
@@ -29,13 +42,46 @@ type Diagnosis struct {
 	Fixes  []Fix
 	Ok     bool
 	Live   bool // found while the program still runs
+	Likely bool // the program printed another error after this one, so it may not be what stopped it
 	Echo   bool // no rule knew it: the cause only repeats the program's own error
+
+	shared map[string]string // a check with a value in it, and what a report says instead
+
+	Earlier string // a line about another problem, printed before the one that stopped it
 }
 
 func (d *Diagnosis) Check(f string, a ...any) { d.Checks = append(d.Checks, fmt.Sprintf(f, a...)) }
 
+// CheckValue adds a variable's value when it crashed. The terminal shows it. Reports, which are
+// made to be shared, say only that it was there: it can be anyone's personal data.
+func (d *Diagnosis) CheckValue(name, typ, value string) {
+	if d.shared == nil {
+		d.shared = map[string]string{}
+	}
+	c := fmt.Sprintf("when it crashed, %s was %s (%s)", name, value, typ)
+	d.shared[c] = fmt.Sprintf("when it crashed, %s was a value of type %s (left out: it may be personal)", name, typ)
+	d.Checks = append(d.Checks, c)
+}
+
+// SharedChecks are the checks as a report says them.
+func (d *Diagnosis) SharedChecks() []string {
+	var out []string
+	for _, c := range d.Checks {
+		if s, ok := d.shared[c]; ok {
+			c = s
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
 func (d *Diagnosis) Advise(f string, a ...any) {
 	d.Advice = append(d.Advice, fmt.Sprintf(f, a...))
+}
+
+// EarlierNote tells of the other problem, without saying whether it matters: that isn't known.
+func (d *Diagnosis) EarlierNote() string {
+	return "earlier  before that it printed this, which may or may not matter: " + d.Earlier
 }
 
 func (d *Diagnosis) Print(took time.Duration) {
@@ -44,6 +90,8 @@ func (d *Diagnosis) Print(took time.Duration) {
 		head = term.Green("\nOK: ")
 	} else if d.Live {
 		head = term.Yellow("\nWhile it runs: ")
+	} else if d.Likely {
+		head = term.Yellow("\nWhy it failed (likely, not certain): ")
 	}
 	term.Say(head + d.Cause)
 	if d.File != "" {
@@ -52,6 +100,9 @@ func (d *Diagnosis) Print(took time.Duration) {
 	// What was checked in mint, what to do in orange, details dim: the cause stands out first.
 	for _, c := range d.Checks {
 		term.Say("  " + term.Bold(term.Mint("checked")) + "  " + term.Mint(c))
+	}
+	if d.Earlier != "" {
+		term.Say("  " + term.Dim(d.EarlierNote()))
 	}
 	for _, a := range d.Advice {
 		term.Say("  " + term.Bold(term.Accent("try")) + "      " + term.Accent(a))
@@ -65,6 +116,14 @@ func (d *Diagnosis) Print(took time.Duration) {
 		} else {
 			term.Say(term.Dim(fmt.Sprintf("  diagnosed in %s", took.Round(time.Millisecond))))
 		}
+	}
+	if learn.On { // beginner mode: a line for each new word the diagnosis used
+		var text []string
+		text = append(append(append(text, d.Cause), d.Checks...), d.Advice...)
+		for _, f := range d.Fixes {
+			text = append(text, f.Desc)
+		}
+		learn.Block(os.Stderr, strings.Join(text, "\n"), term.Dim)
 	}
 }
 
@@ -93,14 +152,17 @@ func snippet(file string, line int) string {
 // askFix offers one fix. Without anyone to answer, it says how to get it applied.
 func askFix(f Fix) term.Answer {
 	note := ""
-	if !f.Safe {
+	if f.Does == "" && !f.Safe {
 		note = term.Yellow(" (check this one first)")
 	}
 	term.Say("\n" + term.Bold("Fix: ") + f.Desc + note)
+	if f.Does != "" {
+		term.Say(term.Yellow("  it " + f.Does))
+	}
 	a := term.Questions.Confirm("Apply it and run again?")
 	if a == term.NoOne {
 		how := ", or use -y for safe fixes"
-		if !f.Safe {
+		if !f.Auto() {
 			how = ": this one always asks first"
 		}
 		term.Say(term.Dim("Not applied. Run it in a terminal" + how + "."))
@@ -117,7 +179,7 @@ func ChooseFix(d *Diagnosis, tried map[string]bool, o Options) *Fix {
 		if tried[f.Desc] {
 			continue
 		}
-		if o.Yes && f.Safe {
+		if o.Yes && f.Auto() {
 			return f
 		}
 		switch askFix(*f) {

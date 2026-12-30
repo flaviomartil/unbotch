@@ -14,7 +14,7 @@ import (
 
 func goRules(t *Target, r *Result) *checks.Diagnosis {
 	// go mod tidy rewrites go.mod and go.sum, so it's always asked, even with -y.
-	tidy := checks.Fix{Desc: "go mod tidy (rewrites go.mod and go.sum, and downloads what your imports need)", Apply: func() error { return checks.Loud("go", "mod", "tidy") }}
+	tidy := checks.Fix{Desc: "go mod tidy (rewrites go.mod and go.sum, and downloads what your imports need)", Does: "changes files in this project, and downloads modules", Apply: func() error { return checks.Loud("go", "mod", "tidy") }}
 	if strings.Contains(r.Out, "missing go.sum entry") || strings.Contains(r.Out, "updates to go.mod needed") {
 		return &checks.Diagnosis{Cause: "go.mod and go.sum are out of step with your code", Fixes: []checks.Fix{tidy}}
 	}
@@ -70,6 +70,15 @@ func goRules(t *Target, r *Result) *checks.Diagnosis {
 			args := append([]string{"run", "-race"}, t.Cmd[2:]...)
 			start := time.Now()
 			out, _ := checks.Quiet(raceLimit, t.Env, "go", args...)
+			// Go's own map check can stop the program before the detector prints anything (about one
+			// run in eight), so a rerun that crashed the same way is tried again, in the time left.
+			for n := 1; n < raceTries && !strings.Contains(out, "WARNING: DATA RACE") && strings.Contains(out, "fatal error: concurrent map"); n++ {
+				left := raceLimit - time.Since(start)
+				if left <= 0 {
+					break
+				}
+				out, _ = checks.Quiet(left, t.Env, "go", args...)
+			}
 			if i := strings.Index(out, "WARNING: DATA RACE"); i < 0 && time.Since(start) >= raceLimit {
 				d.Check("Go's race detector didn't finish within %s, so it can't point at the line: its first build compiles Go's standard library again, which takes a while", raceLimit)
 				d.Advise("to see the line, run: go run -race %s", strings.Join(t.Cmd[2:], " "))
@@ -119,6 +128,9 @@ var goStd = map[string]string{"fmt": "fmt", "os": "os", "strings": "strings", "s
 	"context": "context", "math": "math", "rand": "math/rand", "sort": "sort", "filepath": "path/filepath", "net": "net",
 	"bytes": "bytes", "regexp": "regexp", "exec": "os/exec", "slices": "slices", "maps": "maps", "atomic": "sync/atomic"}
 
+// raceTries is how many times the race detector's rerun is tried, all within raceLimit.
+const raceTries = 5
+
 // raceLimit is how long the race detector's rerun gets. UNBOTCH_RACE_LIMIT changes it, for tests.
 var raceLimit = func() time.Duration {
 	if d, err := time.ParseDuration(os.Getenv("UNBOTCH_RACE_LIMIT")); err == nil {
@@ -136,14 +148,14 @@ func goMore(t *Target, r *Result) *checks.Diagnosis {
 				d.Check("and %d more modules like it", len(ms)-1)
 			}
 		}
-		d.Fixes = []checks.Fix{{Desc: "go mod vendor (rebuilds the vendor folder from go.mod: it replaces what's there, and may download)",
+		d.Fixes = []checks.Fix{{Desc: "go mod vendor (rebuilds the vendor folder from go.mod: it replaces what's there, and may download)", Does: "changes files in this project, and may download modules",
 			Apply: func() error { return checks.Loud("go", "mod", "vendor") }}}
 		d.Advise("if this project isn't meant to use a vendor folder, build without it: go run -mod=mod .")
 		return d
 	}
 	if m := checks.Find(`go\.mod requires go >= ([\d.]+) \(running go ([\d.]+)`, r.Out); m != nil {
 		d := &checks.Diagnosis{Cause: fmt.Sprintf("this module needs Go %s, and this is Go %s", m[1], m[2])}
-		d.Fixes = []checks.Fix{{Desc: "run with GOTOOLCHAIN=auto, so Go downloads Go " + m[1] + " for this project",
+		d.Fixes = []checks.Fix{{Desc: "run with GOTOOLCHAIN=auto, so Go downloads Go " + m[1] + " for this project", Does: "downloads a Go version",
 			Keep:  "install Go " + m[1] + " or newer from go.dev/dl",
 			Apply: func() error { t.setEnv("GOTOOLCHAIN", "auto"); return nil }}}
 		return d

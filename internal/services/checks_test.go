@@ -101,6 +101,27 @@ func TestLoginCouldntCheck(t *testing.T) {
 	}
 }
 
+// The first setup answers, then the container stops: it isn't ready, and its log says why.
+func TestStoppedAfterItAnswered(t *testing.T) {
+	state := fakeDocker(t)
+	old := serviceWait
+	serviceWait = 4 * time.Second
+	defer func() { serviceWait = old }()
+	os.WriteFile(filepath.Join(state, "stopsearly"), nil, 0o644)
+	port := testkit.FreePort(t)
+	listenOnceStarted(t, state, port)
+	parts := upkit.ShopParts(t, "MONGODB_URI=mongodb://admin:hunter2@127.0.0.1:"+strconv.Itoa(port)+"/x\n", nil)
+	upkit.Typed(t, upkit.Key("y\n"))
+	start := time.Now()
+	out := testkit.CaptureStderr(t, func() { StopServices(startServices(parts[0].Root, "shop", parts)) })
+	if !strings.Contains(out, "stopped with exit 14") || strings.Contains(out, "is ready") || strings.Contains(out, "couldn't check the login") {
+		t.Errorf("it stopped, so it isn't ready:\n%s", out)
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("kept asking a stopped container for %s", took)
+	}
+}
+
 // Docker answers with an error that isn't "not running": say what it said.
 func TestDockerDownOnlyWhenItIs(t *testing.T) {
 	state := fakeDocker(t)

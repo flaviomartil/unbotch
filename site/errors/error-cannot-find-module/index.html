@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Error: Cannot find module: cause and fix</title>
+<meta name="description" content="Node can&#x27;t find a package your code requires. How to fix it by hand, and what unbotch does about it.">
+<link rel="canonical" href="https://pritam-ago.github.io/unbotch/errors/error-cannot-find-module/">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#e7e4df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171513" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Error: Cannot find module: cause and fix">
+<meta property="og:description" content="Node can&#x27;t find a package your code requires. How to fix it by hand, and what unbotch does about it.">
+<meta property="og:url" content="https://pritam-ago.github.io/unbotch/errors/error-cannot-find-module/">
+<meta property="og:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<link rel="preload" href="../../fonts/schibsted-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../style.css?v=13">
+</head>
+<body>
+<header class="w top">
+  <a class="logo" href="../../">unbotch</a>
+  <nav aria-label="Links"><button type="button" class="find" data-find hidden><span>Search<i> docs and errors</i></span><kbd>/</kbd></button><a href="../../errors/">Errors</a><a href="../../docs/">Docs</a><a href="../../releases/">Releases</a><a href="https://github.com/pritam-ago/unbotch" target="_blank" rel="noopener">GitHub</a></nav>
+</header>
+<main>
+<section class="ehero w">
+  <div>
+    <p class="kicker"><a href="../">Errors</a> · Packages</p>
+    <h1><code>Error: Cannot find module</code></h1>
+    <p class="lede">A module can&#x27;t be found at run time.</p>
+    <p class="verdict"><span class="tag fix">Fixes it</span><span class="lab">caused for real in the test</span></p>
+  </div>
+  <div class="term" aria-label="The error">
+    <p class="cap"><span>what you see</span><span>Packages</span></p>
+<pre tabindex="0"><span class="e">Error: Cannot find module</span></pre>
+    <p class="cap low"><span>unbotch fixes this</span><span>caused for real</span></p>
+  </div>
+</section>
+
+<section class="w erows">
+  <article class="row">
+    <div class="row-l">
+      <h2 class="tt">Why it happens</h2>
+      <p>Node can&#x27;t find a package your code requires. Most often the project&#x27;s dependencies were never installed, so node_modules is missing or incomplete.</p>
+    </div>
+    <div class="panel fixp">
+      <p class="lab">fix it by hand</p>
+      <ol class="steps">
+    <li>Install the dependencies: <code>npm install</code> (or <code>pnpm install</code>, <code>yarn</code>).</li>
+    <li>If it&#x27;s still missing, check that the package is listed in package.json and the name is spelled right.</li>
+      </ol>
+    </div>
+  </article>
+
+  <article class="row">
+    <div class="row-l">
+      <h2 class="tt"><span>unbotch</span> fixes it</h2>
+      <p>It checks that the package is listed but not installed, then offers to run the project&#x27;s own install and run again.</p>
+      <div class="ctas"><a class="btn pri" href="../../#install">Install unbotch</a><a class="btn" href="../../problems/#p8">How it was scored</a></div>
+    </div>
+    <div class="term" aria-label="How to try it">
+      <p class="cap"><span>run your project through it</span><span>no LLM · nothing leaves your machine</span></p>
+<pre tabindex="0"><span class="f">$</span> unbotch npm start
+<span class="f">$</span> unbotch go run .
+<span class="f">$</span> unbotch python app.py
+<span class="d"># it asks before it changes anything</span></pre>
+      <p class="cap low"><span>This was tested by causing the failure for real in a small project and running it through unbotch.</span></p>
+    </div>
+  </article>
+</section>
+
+<section class="w erel">
+  <p class="lab">related errors · Packages</p>
+  <ul class="egrid">
+    <li><a href="../npm-err-code-eresolve/"><code>npm ERR! code ERESOLVE</code><span>explains</span></a></li>
+    <li><a href="../npm-err-code-enoent/"><code>npm ERR! code ENOENT</code><span>explains</span></a></li>
+    <li><a href="../npm-err-missing-script-start/"><code>npm ERR! missing script: start</code><span>explains</span></a></li>
+    <li><a href="../npm-err-code-etarget-no-matching-version/"><code>npm ERR! code ETARGET</code><span>explains</span></a></li>
+    <li><a href="../npm-err-404-not-found/"><code>npm ERR! 404 Not Found - GET</code><span>explains</span></a></li>
+    <li><a href="../err-pnpm-peer-dep-issues-unmet-peer-dependencies/"><code>ERR_PNPM_PEER_DEP_ISSUES</code><span>explains</span></a></li>
+  </ul>
+  <p class="more"><a href="../">All 84 errors →</a></p>
+</section>
+</main>
+<footer class="foot">
+  <div class="w">
+    <span>MIT licence · v0.9.0</span>
+    <span>Made by <a href="https://www.vikaspritam.dev" rel="author">Vikas Pritam (coldpacket)</a></span>
+    <a href="../../#install">Install unbotch</a>
+    <a href="https://github.com/pritam-ago/unbotch/issues" target="_blank" rel="noopener">Report a missed error</a>
+    <a href="../../problems/">How it was scored</a>
+    <a href="../../releases/">Release notes</a>
+    <a href="https://github.com/pritam-ago/unbotch" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</footer>
+<script src="../../site.js?v=1" data-up="../../"></script>
+</body>
+</html>

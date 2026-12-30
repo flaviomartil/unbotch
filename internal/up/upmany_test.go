@@ -26,7 +26,7 @@ func goParts(t *testing.T, runmd string, parts map[string]string) string {
 	}
 	dir := testkit.Setup(t, files)
 	t.Setenv("UNBOTCH_CONFIG_DIR", t.TempDir())
-	if err := plan.Trust(dir, plan.PlanHash(runmd)); err != nil {
+	if err := plan.Trust(dir, plan.TrustHash(dir, runmd)); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -225,12 +225,86 @@ func TestUpBuildLineStopsWaitingParts(t *testing.T) {
 		"b/b.js":              "console.log('b ran')\n",
 	})
 	t.Setenv("UNBOTCH_CONFIG_DIR", t.TempDir())
-	if err := plan.Trust(dir, plan.PlanHash(runmd)); err != nil {
+	if err := plan.Trust(dir, plan.TrustHash(dir, runmd)); err != nil {
 		t.Fatal(err)
 	}
 	out, code, _ := testkit.RunIn(t, dir, "up")
-	if !strings.Contains(out, "worker     build    failed, so it won't run") || !strings.Contains(out, "worker stopped, so b isn't started") ||
+	if !strings.Contains(out, "worker     build    failed, so it won't run") || !strings.Contains(out, "worker didn't start, so b isn't started") ||
 		strings.Contains(out, "worker ran") || strings.Contains(out, "b ran") || code == 0 {
 		t.Errorf("exit %d: the build failed, so neither part runs:\n%s", code, out)
+	}
+}
+
+// A part that can't start holds back the parts that wait for it before anything of theirs is
+// installed or built, also through another part.
+func TestUpNothingPreparedForPartsThatWontRun(t *testing.T) {
+	if !checks.Has("go") {
+		t.Skip("go not installed")
+	}
+	p := testkit.Busy(t)
+	runmd := fmt.Sprintf("# x\n\n## web\n- folder: web\n- build: go run ./made\n- run: go run .\n- after: api\n\n"+
+		"## tail\n- folder: tail\n- build: go run ./made\n- run: go run .\n- after: web\n\n## api\n- folder: api\n- build: go run ./made\n- run: go run .\n- port: %d\n", p)
+	dir := goParts(t, runmd, map[string]string{"web": "", "tail": "", "api": serve(p)})
+	for _, part := range []string{"web", "tail", "api"} {
+		made := filepath.Join(dir, part, "made")
+		if err := os.MkdirAll(made, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		src := "package main\n\nimport \"os\"\n\nfunc main() { os.WriteFile(\"built\", nil, 0o644) }\n"
+		if err := os.WriteFile(filepath.Join(made, "main.go"), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, code, _ := testkit.RunIn(t, dir, "up")
+	for _, want := range []string{"api didn't start, so web isn't started", "web didn't start, so tail isn't started"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %q", want)
+		}
+	}
+	if m, _ := filepath.Glob(filepath.Join(dir, "*", "built")); len(m) > 0 || code == 0 || strings.Contains(out, "api stopped") {
+		t.Errorf("exit %d, built %v:\n%s", code, m, out)
+	}
+}
+
+// A build that fails in a folder its script goes to is explained from that folder, like a failed run.
+func TestUpExplainsFailedBuild(t *testing.T) {
+	if !checks.Has("npm") {
+		t.Skip("npm not installed")
+	}
+	runmd := "# x\n\n## web\n- folder: .\n- build: npm run build\n- run: node run.js\n"
+	dir := testkit.Setup(t, map[string]string{
+		"RUN.md":               runmd,
+		"package.json":         `{"scripts":{"build":"cd client && npm run build"}}`,
+		"client/package.json":  `{"scripts":{"build":"node build.js"}}`,
+		"client/tsconfig.json": `{"compilerOptions":{"paths":{"@/*":["./*"]}}}`,
+		"client/build.js":      "console.error(\"./app/page.tsx\\nModule not found: Can't resolve '@/lib/api'\"); process.exit(1)\n",
+	})
+	t.Setenv("UNBOTCH_CONFIG_DIR", t.TempDir())
+	if err := plan.Trust(dir, plan.TrustHash(dir, runmd)); err != nil {
+		t.Fatal(err)
+	}
+	out, code, _ := testkit.RunIn(t, dir, "up")
+	for _, want := range []string{`the import "@/lib/api" points at lib/api, which doesn't exist`, "tsconfig.json maps @/* to ./*", "in client", "so it won't run"} {
+		if !strings.Contains(out, want) || code == 0 {
+			t.Errorf("exit %d, want %q in:\n%s", code, want, out)
+		}
+	}
+}
+
+// One script can open an API's port and a site's: each address is given as it answers.
+func TestUpEveryAddressIsGiven(t *testing.T) {
+	if !checks.Has("go") {
+		t.Skip("go not installed")
+	}
+	a, b := testkit.FreePorts(t)
+	runmd := fmt.Sprintf("# x\n\n## app\n- folder: app\n- run: go run .\n- port: %d, %d\n", a, b)
+	dir := goParts(t, runmd, map[string]string{"app": fmt.Sprintf("\tgo http.ListenAndServe(\"127.0.0.1:%d\", nil)\n", a) + serve(b)})
+	up, out := upkit.StartUp(t, dir, testkit.NewGroup())
+	text := upkit.WaitOut(t, out, fmt.Sprintf("http://localhost:%d", a), fmt.Sprintf("http://localhost:%d", b))
+	if strings.Count(text, "ready") != 2 {
+		t.Errorf("want each address once:\n%s", text)
+	}
+	if left := upkit.StopUp(t, up, up.Process.Pid, a, b); left != nil {
+		t.Errorf("left behind: %v", left)
 	}
 }

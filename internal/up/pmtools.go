@@ -172,7 +172,7 @@ func stepFailed(p *plan.UpPart, label, out string) bool {
 	f := rules.InstallWhy(out, cmd)
 	switch {
 	case f == nil:
-		return false
+		return explainStep(p, label, cmd, out)
 	case checks.Contains(p.Found, f.Cause):
 		plan.UpSay(p, label, term.Red("failed: ")+"the same cause the install found: "+f.Cause)
 	default:

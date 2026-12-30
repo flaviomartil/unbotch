@@ -24,8 +24,8 @@ func TestPlanStarts(t *testing.T) {
 		{Service: "kafka", Port: 9092, From: "package"},
 	}
 	starts := planStarts(root, "Folder Gumbo", []string{"server", "worker"}, missing, func(string) string { return "" })
-	if len(starts) != 3 {
-		t.Fatalf("compose for mongodb and s3; containers for postgres and redis; nothing for kafka: %+v", starts)
+	if len(starts) != 4 {
+		t.Fatalf("compose for mongodb and s3; containers for postgres, redis and kafka: %+v", starts)
 	}
 	c := starts[0]
 	if c.kind != "compose" || strings.Join(c.names, ",") != "minio,createbucket,mongo" || !checks.Contains(c.env, "MONGO_PORT=27018") {
@@ -41,6 +41,9 @@ func TestPlanStarts(t *testing.T) {
 	}
 	if r := starts[2]; r.kind != "container" || r.container != "unbotch-folder-gumbo-redis" {
 		t.Errorf("redis container: %+v", r)
+	}
+	if k := starts[3]; k.kind != "container" || k.image != "apache/kafka:4.1.1" || !checks.Contains(k.settings, "KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092,INSIDE://localhost:19092") {
+		t.Errorf("kafka container: %+v", k)
 	}
 	for _, s := range starts {
 		for _, a := range s.runArgs() {
@@ -85,5 +88,53 @@ func TestContainerLogin(t *testing.T) {
 	}
 	if q := s.question(); strings.Contains(q, "s3cret") {
 		t.Errorf("not in the question either: %q", q)
+	}
+}
+
+// The services past the four databases: what each container is started with.
+func TestMoreContainers(t *testing.T) {
+	root := t.TempDir()
+	start := func(svc string, port int) svcStart {
+		st := planStarts(root, "Shop", []string{"."}, []plan.Need{{Service: svc, Port: port, From: "RUN.md"}}, func(string) string { return "" })
+		if len(st) != 1 || st[0].kind != "container" {
+			t.Fatalf("%s: %+v", svc, st)
+		}
+		return st[0]
+	}
+	mail := start("mail", 2525)
+	if a := strings.Join(mail.runArgs(), " "); strings.Contains(a, " -v ") || !strings.Contains(a, "127.0.0.1:2525:1025") || mail.volume != "" {
+		t.Errorf("Mailpit keeps no data, so no volume: %s", a)
+	}
+	if q := mail.question(); !strings.Contains(q, "it keeps no data") || strings.Contains(q, "volume") {
+		t.Errorf("question: %q", q)
+	}
+	rabbit := start("rabbitmq", 5673)
+	if a := strings.Join(rabbit.runArgs(), " "); !strings.Contains(a, "--hostname unbotch-shop-rabbitmq") || !strings.Contains(a, "-v unbotch-shop-rabbitmq-data:/var/lib/rabbitmq") {
+		t.Errorf("RabbitMQ keeps its data under a fixed host name: %s", a)
+	}
+	kafka := start("kafka", 29092)
+	if a := strings.Join(kafka.runArgs(), " "); !strings.Contains(a, "-e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:29092,") || !strings.Contains(a, "127.0.0.1:29092:9092") {
+		t.Errorf("Kafka tells clients the app's own port: %s", a)
+	}
+	if kafka.inPort() != kafkaInside || readyCommand("kafka", kafka.inPort()) == nil || readyCommand("kafka", 9092) != nil {
+		t.Errorf("only unbotch's own Kafka is asked inside, on its inside listener")
+	}
+	if nats := start("nats", 4222); strings.Join(nats.cmd, " ") != "-js -sd /data" {
+		t.Errorf("NATS with JetStream, stored in its volume: %v", nats.cmd)
+	}
+}
+
+// RabbitMQ's login comes from the app's amqp:// URL; guest:guest is the image's own.
+func TestRabbitMQLogin(t *testing.T) {
+	root := testkit.Setup(t, map[string]string{".env": "AMQP_URL=amqp://shop:pw@localhost:5672/orders\nOTHER=amqp://guest:guest@localhost:5672\n"})
+	env, _ := containerLogin(root, plan.Need{Service: "rabbitmq", From: ".env:1 AMQP_URL"})
+	if strings.Join(env, " ") != "RABBITMQ_DEFAULT_USER=shop RABBITMQ_DEFAULT_PASS=pw RABBITMQ_DEFAULT_VHOST=orders" {
+		t.Errorf("login: %v", env)
+	}
+	if env, _ := containerLogin(root, plan.Need{Service: "rabbitmq", From: ".env:2 OTHER"}); env != nil {
+		t.Errorf("guest is the image's own: %v", env)
+	}
+	if u := execUser("rabbitmq"); strings.Join(u, " ") != "-u rabbitmq" {
+		t.Errorf("RabbitMQ's tools run as its own user: %v", u)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -16,6 +17,17 @@ import (
 // in a job that asks for real containers.
 func RealDockerAsked() bool {
 	return os.Getenv("CI") != "" && (os.Getenv("UNBOTCH_TEST_DOCKER") == "1" || os.Getenv("UNBOTCH_BREAK") != "")
+}
+
+// RunYes is RunIn with someone there who answers yes to every question. The program gets no input.
+func RunYes(t *testing.T, dir string, args ...string) (string, int, time.Duration) {
+	t.Helper()
+	t.Setenv("UNBOTCH_ASK", "parent")
+	c := exec.Command(Bin(), args...)
+	c.Dir, c.Stdin = dir, strings.NewReader(strings.Repeat("y\n", 9))
+	s := time.Now()
+	out, _ := c.CombinedOutput()
+	return string(out), c.ProcessState.ExitCode(), time.Since(s)
 }
 
 func RunIn(t *testing.T, dir string, args ...string) (string, int, time.Duration) {

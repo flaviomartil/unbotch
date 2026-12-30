@@ -136,7 +136,7 @@ Still wrong most often: ports taken from test configs (playwright), helper progr
 dev tools, workers) told apart from the main one, and background workers that need their
 own process.
 
-### All three scores
+### All the scores
 
 | Set | Seen or unseen | Fully right |
 |-----|----------------|-------------|
@@ -144,6 +144,108 @@ own process.
 | Set A, before any fix for it | **unseen** | **7 of 20** |
 | Set A, after its 17 fixes (re-judged quickly) | seen | about 12 of 20 |
 | Set B, scanned once, no fixes after | **unseen** | **6 of 10** (4 of 10 if creating .env counted as setup) |
+| Set C, larger projects, scanned once | **unseen** | **1 of 10** |
+| Set D, Ruby and PHP, scanned once | **unseen** | **4 of 10** |
+| Set E, .NET, scanned once | **unseen** | **0 of 10** |
+| Set F, mixed, scanned once | **unseen** | **1 of 6** |
+
+## Unseen set C: larger projects, chosen before scanning
+
+Picked and committed on 2026-12-29, after the fixes for 0.9 and before any of them was cloned
+or scanned. Sets A and B were mostly small apps and starters; these are larger programs people
+host themselves. Scanned once with the code at commit bf7a048, judged by the same rules.
+
+1. outline/outline
+2. linkwarden/linkwarden
+3. ether/etherpad-lite
+4. requarks/wiki
+5. miniflux/v2
+6. knadh/listmonk
+7. searxng/searxng
+8. netbox-community/netbox
+9. dani-garcia/vaultwarden
+10. halo-dev/halo
+
+### Set C result: 1 of 10 fully right (unseen, scanned once)
+
+**1 fully right, 8 partly right, 1 wrong.** Larger projects are much harder than sets A and B:
+their ports, drivers and helper packages sit further from where a scan looks first.
+
+| # | Project (commit) | Verdict | What was wrong |
+|---|------------------|---------|----------------|
+| 1 | outline (797cab9) | partly | migration listed four times, once for tests and once to make a new one |
+| 2 | linkwarden (3bfe4e5) | partly | PostgreSQL missing (its schema is in another package); the Prisma package listed as a part |
+| 3 | etherpad (847f800) | right | `pnpm run dev` on 9001, no database needed |
+| 4 | wiki (67b8d24) | partly | backend's port missing; an address shown in a help text taken as a remote database |
+| 5 | miniflux (39078c5) | partly | port 8080 missing |
+| 6 | listmonk (f1ab9b3) | partly | the database's port taken as the app's, which also hid that it needs PostgreSQL |
+| 7 | searxng (66aa12c) | partly | port 5000 (its settings say 8888); search engines it can query listed as needs |
+| 8 | netbox (f0c1444) | partly | no install step (requirements.txt is a folder up); Redis missing |
+| 9 | vaultwarden (967a1c7) | wrong | `cargo run` stops: build.rs asks for `--features sqlite`; port missing |
+| 10 | halo (8ce189d) | partly | port 8080 (it's 8090); eight libraries listed as parts |
+
+General fixes followed for every row except parts of wiki's, so set C now counts as seen.
+Each has a small test in internal/plan/realplans_test.go. The next score needs new projects.
+
+## Unseen set D: Ruby and PHP, chosen before scanning
+
+Ten known Rails, Laravel and Symfony projects, picked by name before `unbotch plan` had seen any
+of them, and scanned once with the code at 5b73d9b. Judged by reading each project's own files, not by
+running them.
+
+| Project | Commit | Result | What was wrong |
+|---|---|---|---|
+| mastodon/mastodon | aa68118 | right | |
+| forem/forem | e249916 | right | |
+| monicahq/monica | f2c5ab2 | right | |
+| firefly-iii/firefly-iii | 37a3ffe | right | |
+| chatwoot/chatwoot | efb09ab | partly | Elasticsearch as a need: a search gem it can run without |
+| lobsters/lobsters | 3e3dd89 | partly | nothing says config/database.yml has to be copied from its sample |
+| huginn/huginn | 9f08167 | partly | MySQL missing: its adapter is behind a setting |
+| BookStackApp/BookStack | 173fd86 | partly | MySQL missing: only the config names it |
+| koel/koel | ced42e9 | partly | the JavaScript part was said to need MySQL |
+| symfony/demo | 2057831 | partly | no test command: phpunit.dist.xml wasn't known |
+
+General fixes followed for every row except lobsters's, so set D now counts as seen.
+
+## Unseen set E: .NET, chosen before scanning
+
+Ten known .NET projects, picked by name before `unbotch plan` had seen any of them, and scanned
+once with the first version of its .NET support. Judged by reading each project's own files, not
+by running them.
+
+| Project | Commit | Result | What was wrong |
+|---|---|---|---|
+| gothinkster/aspnetcore-realworld-example-app | dc4c19f | partly | it needs a signing key that `make run-local` makes, and that puts it on port 5050 |
+| nopSolutions/nopCommerce | ed8c087 | partly | nothing says it needs a database, which its installer asks for |
+| jellyfin/jellyfin | 8d9b2e8 | partly | two fuzzing programs listed as parts |
+| dotnet-architecture/eShopOnWeb | 4da8212 | partly | its Blazor pages listed apart from the web project that serves them |
+| Jackett/Jackett | 92ce2d3 | partly | the port, and Windows-only and updater programs listed as parts |
+| kgrzybek/modular-monolith-with-ddd | 91c8ef2 | partly | SQL Server missing |
+| jasontaylordev/CleanArchitecture | daf46a6 | partly | listed what its Aspire host starts, and a test host |
+| ardalis/CleanArchitecture | 871e44b | partly | the same, and a README example of adding a migration as a setup step |
+| dotnet/eShop | f75cb1d | partly | the same, and tests that use MSTest's SDK as parts |
+| bitwarden/server | 3d2177d | partly | the same, and a benchmark as a part |
+
+General fixes followed for all but nopCommerce, Jackett, the realworld app and modular-monolith-with-ddd, so set E now
+counts as seen.
+
+## Unseen set F: mixed, chosen before scanning
+
+Picked by name and scanned once with the code at e384df8, before 0.9.0. Twelve were picked, but six
+turned out to have been scanned in an earlier set, so only the other six count. Judged by reading
+each project's own files, not by running them.
+
+| Project | Commit | Result | What was wrong |
+|---|---|---|---|
+| tiangolo/sqlmodel | a33a1f8 | right | |
+| flarum/flarum | c367542 | partly | nothing says it needs a database, which its installer asks for |
+| paperless-ngx/paperless-ngx | 720ddf5 | partly | its worker, which reads the documents, is missing |
+| redmine/redmine | f4920e4 | partly | nothing says config/database.yml has to be copied from its sample |
+| sissbruecker/linkding | 33a9c58 | partly | the script that bundles its front end is missing |
+| TandoorRecipes/recipes | d82c940 | partly | Redis as a need, and its front end has to start first |
+
+No fixes were made for these, so set F can still be scored again, but isn't unseen any more.
 
 ## Seen set: the projects the first fixes were made for
 

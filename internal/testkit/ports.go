@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"math/rand/v2"
 	"net"
 	"os"
 	"os/exec"
@@ -36,13 +37,19 @@ func FreePorts(t *testing.T) (int, int) {
 // FreePort is a port free on every address unbotch's check opens: on Linux, a port held on
 // the network address passes a 127.0.0.1 check but not unbotch's. On Windows, 127.0.0.1 only:
 // listening on every address there can bring up a firewall prompt.
+//
+// It's below 32768, where no system takes ports for outgoing connections: a test that installs
+// something first can otherwise find its port used by a download when it's time to listen.
 func FreePort(t *testing.T) int {
-	l, err := net.Listen("tcp", TestPortAddr+"0")
-	if err != nil {
-		t.Fatal(err)
+	for range 200 {
+		port := 20000 + rand.IntN(12000)
+		if l, err := net.Listen("tcp", TestPortAddr+strconv.Itoa(port)); err == nil {
+			l.Close()
+			return port
+		}
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
+	t.Fatal("no free port between 20000 and 32000")
+	return 0
 }
 
 var TestPortAddr = map[bool]string{true: "127.0.0.1:", false: ":"}[runtime.GOOS == "windows"]

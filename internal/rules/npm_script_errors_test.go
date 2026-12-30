@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pritam-ago/unbotch/internal/checks"
 	"github.com/pritam-ago/unbotch/internal/testkit"
 	"github.com/pritam-ago/unbotch/internal/testkit/upkit"
 )
@@ -29,7 +30,7 @@ func TestScriptCommandNotFound(t *testing.T) {
 			[]string{"tsc isn't installed", "npm install --save-dev typescript"}},
 		{"listed, but not installed", `{"name":"mern","scripts":{"dev":"nodemon server.js"},"devDependencies":{"nodemon":"3"}}`,
 			npmOut("mern", "dev", "nodemon server.js", "sh: 1: nodemon: not found"),
-			[]string{"package.json lists it", "isn't installed yet", "npm install"}},
+			[]string{"package.json lists it", "no node_modules folder", "npm install"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			testkit.InDir(t, testkit.Setup(t, map[string]string{"package.json": c.pkg}))
@@ -40,6 +41,30 @@ func TestScriptCommandNotFound(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A fresh starter (npm create vite, create-react-app, ng new --skip-install) run before its
+// packages are installed: offer the install as a fix, not only as advice. Real output of
+// npm run dev in a new Vite app, Node 22, npm 10.
+func TestFreshStarterNotInstalled(t *testing.T) {
+	out := "\n> vite-react@0.0.0 dev\n> vite\n\nsh: 1: vite: not found\n"
+	pkg := `{"name":"vite-react","scripts":{"dev":"vite","build":"vite build"},"dependencies":{"react":"^19.2.0"},"devDependencies":{"vite":"^7.2.4"}}`
+	testkit.InDir(t, testkit.Setup(t, map[string]string{"package.json": pkg}))
+	d := Diagnose(&Target{Lang: "node", Cmd: []string{"npm", "run", "dev"}}, &Result{Exit: 127, Out: out})
+	if d == nil || len(d.Fixes) != 1 || d.Fixes[0].Does != checks.Installs || !strings.Contains(d.Fixes[0].Desc, "npm install") {
+		t.Fatalf("want one install fix:\n%s", upkit.DiagText(d))
+	}
+	if !strings.Contains(upkit.DiagText(d), "haven't been downloaded yet") {
+		t.Errorf("want the plain reason:\n%s", upkit.DiagText(d))
+	}
+
+	// With node_modules there, the install is advice: something else is wrong with it.
+	dir := testkit.Setup(t, map[string]string{"package.json": pkg, "node_modules/.package-lock.json": "{}"})
+	testkit.InDir(t, dir)
+	d = Diagnose(&Target{Lang: "node", Cmd: []string{"npm", "run", "dev"}}, &Result{Exit: 127, Out: out})
+	if len(d.Fixes) != 0 || !strings.Contains(upkit.DiagText(d), "isn't installed yet") {
+		t.Errorf("with node_modules, want advice only:\n%s", upkit.DiagText(d))
 	}
 }
 

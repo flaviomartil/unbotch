@@ -2,9 +2,11 @@ package plan
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/pritam-ago/unbotch/internal/checks"
+	"github.com/pritam-ago/unbotch/internal/learn"
 	"github.com/pritam-ago/unbotch/internal/term"
 )
 
@@ -15,6 +17,7 @@ func UpSay(p *UpPart, step, msg string) {
 		mark = stepMark(step, msg)
 	}
 	term.Say(term.PartLabel(p.Name, 10) + " " + term.Dim(fmt.Sprintf("%-8s", step)) + " " + mark + msg)
+	learn.Inline(os.Stderr, checks.Ansi.ReplaceAllString(msg, ""), term.Dim) // beginner mode only
 }
 
 // stepMark is a check mark or a cross, and a space, for the steps that end well or badly.
@@ -40,9 +43,11 @@ func (p *UpPart) Warn(msg string) {
 // UpPart is a part of the plan as unbotch up sees it.
 type UpPart struct {
 	*Part
-	Kind     string   // "node" or "go"
+	Kind     string   // "node", "go", "python", "java", "rust", "ruby", "php" or "dotnet"
 	Dir      string   // the part's folder, absolute
 	Root     string   // the project's folder, where RUN.md is
 	Warnings int      // what its check warned about
+	Venv     string   // a Python part's virtual environment, "" when its tool keeps one or it needs none
+	EnvAsked []string // the .env files its check asked about
 	Found    []string // causes its steps already found, like a pinned Node version
 }

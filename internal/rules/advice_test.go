@@ -89,3 +89,33 @@ func TestProgramsOwnAdvice(t *testing.T) {
 		t.Errorf("only commands from tools a project uses: %q", s)
 	}
 }
+
+// A command quoted after "run" or "use", as Prisma and pnpm print it, is the program's own
+// advice too. npm's "Run "npm help ci" for more info" isn't a way out, and isn't passed on.
+func TestQuotedAdvice(t *testing.T) {
+	for _, c := range []struct{ out, want string }{
+		{"Error: @prisma/client did not initialize yet. Please run \"prisma generate\" and try to import it again.\n", "prisma generate"},
+		{" ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with \"frozen-lockfile\" because pnpm-lock.yaml is not up to date with <ROOT>/package.json\n\n" +
+			"Note that in CI environments this setting is true by default. If you still need to run install in such cases, use \"pnpm install --no-frozen-lockfile\"\n",
+			"pnpm install --no-frozen-lockfile"},
+		{"error: something broke. Try 'docker compose up -d' first.\n", "docker compose up -d"},
+		{"npm error code EUSAGE\nnpm error\nnpm error Run \"npm help ci\" for more info\n", ""},
+		{"docker: invalid reference format.\nRun 'docker run --help' for more information\n", ""},
+		{"Did you mean \"use strict\"?\n", ""},
+	} {
+		if got := strings.Join(programSuggests(c.out), "|"); got != c.want {
+			t.Errorf("%q: got %q, want %q", c.out, got, c.want)
+		}
+	}
+	// The suggestion reaches the diagnosis, but not when it's the command that just failed.
+	out := " ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with \"frozen-lockfile\" because pnpm-lock.yaml is not up to date with <ROOT>/package.json\n\n" +
+		"Note that in CI environments this setting is true by default. If you still need to run install in such cases, use \"pnpm install --no-frozen-lockfile\"\n"
+	d := Diagnose(&Target{Lang: "node", Cmd: []string{"pnpm", "install", "--frozen-lockfile"}}, &Result{Exit: 1, Out: out})
+	if !strings.Contains(strings.Join(d.Advice, "\n"), "the program itself suggests: pnpm install --no-frozen-lockfile") {
+		t.Errorf("pnpm's advice missing: %q", d.Advice)
+	}
+	d = Diagnose(&Target{Lang: "node", Cmd: []string{"pnpm", "install", "--no-frozen-lockfile"}}, &Result{Exit: 1, Out: out})
+	if strings.Contains(strings.Join(d.Advice, "\n"), "suggests: pnpm install --no-frozen-lockfile") {
+		t.Errorf("repeats the command that just failed: %q", d.Advice)
+	}
+}

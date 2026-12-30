@@ -2,7 +2,12 @@ package rules
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +24,30 @@ var javaImport = map[string]string{"List": "java.util.List", "ArrayList": "java.
 	"Files": "java.nio.file.Files", "Path": "java.nio.file.Path", "Collectors": "java.util.stream.Collectors", "LocalDate": "java.time.LocalDate"}
 
 func javaRules(t *Target, r *Result) *checks.Diagnosis {
+	// Spring Initializr's build.gradle asks for one Java release (a "toolchain"), and Gradle
+	// won't use another one, even a newer one, unless it may download the one asked for.
+	if m := checks.Find(`Cannot find a Java installation on your machine \([^)]*\) matching: \{languageVersion=(\d+)`, r.Out); m != nil {
+		d := &checks.Diagnosis{Cause: fmt.Sprintf("the build asks for Java %s, and Gradle can't find a Java %s on this machine", m[1], m[1])}
+		if have := javaMajor(t, javaOnPath(t)); have > 0 {
+			d.Check("the java on your PATH is Java %d. Gradle uses only the release build.gradle names (its toolchain)", have)
+		}
+		d.Advise("install Java %s (a JDK, from adoptium.net or your package manager), then run again", m[1])
+		d.Advise("or let Gradle download it: add to settings.gradle  plugins { id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0' }")
+		return d
+	}
+	if m := checks.Find(`Task '([\w:-]+)' not found in (?:root )?project '([^']*)'`, r.Out); m != nil {
+		d := &checks.Diagnosis{Cause: fmt.Sprintf("Gradle has no task called %q in this project", m[1])}
+		b, _ := os.ReadFile("build.gradle")
+		k, _ := os.ReadFile("build.gradle.kts")
+		if n := len(t.Cmd) - 1; m[1] == "run" && n > 0 && t.Cmd[n] == "run" && strings.Contains(string(b)+string(k), "org.springframework.boot") {
+			d.Check("this is a Spring Boot project: its Gradle plugin starts the app with the task bootRun")
+			d.Fixes = []checks.Fix{{Desc: "run the bootRun task instead", Safe: true, Keep: "start it with: " + t.Cmd[0] + " bootRun",
+				Apply: func() error { t.Cmd[n] = "bootRun"; return nil }}}
+			return d
+		}
+		d.Advise("list the tasks this project has: %s tasks", t.Cmd[0])
+		return d
+	}
 	if m := checks.Find(`class file version (\d+)[\s\S]*?up to (\d+)`, r.Out); m != nil {
 		return &checks.Diagnosis{Cause: fmt.Sprintf("this was built for Java %d, but you're running Java %d", checks.Atoi(m[1])-44, checks.Atoi(m[2])-44),
 			Advice: []string{fmt.Sprintf("install Java %d or newer, or rebuild it with your version", checks.Atoi(m[1])-44)}}
@@ -94,16 +123,145 @@ func javaMore(t *Target, r *Result) *checks.Diagnosis {
 		d.Advise("install a JDK (adoptium.net), then set JAVA_HOME to its folder")
 		return d
 	}
-	if m := checks.Find(`release version (\d+) not supported|invalid (?:target|source) release: (\d+)`, r.Out); m != nil {
-		want := m[1] + m[2]
-		d := &checks.Diagnosis{Cause: "the build asks for Java " + want + ", and the JDK doing the build is older"}
-		if v, err := checks.Quiet(10*time.Second, nil, "javac", "-version"); err == nil {
-			d.Check("the javac here says: %s", strings.TrimSpace(v))
+	// javac also reports a minimum supported source/target option when an
+	// old language level has been removed. Keep that explicit evidence.
+	if m := checks.Find(`(?:Source|Target) option (\d+) is no longer supported\. Use (\d+) or later\.(?:\s|$)`, r.Out); m != nil {
+		want, wantErr := strconv.Atoi(m[1])
+		minimum, minErr := strconv.Atoi(m[2])
+		if wantErr != nil || minErr != nil || want <= 0 || minimum <= want {
+			return nil
 		}
-		d.Advise("install JDK %s or newer and point JAVA_HOME at it, or lower the release in pom.xml or build.gradle", want)
-		return d
+		return javaRelease(t, want, minimum)
+	}
+	if m := checks.Find(`release version (\d+) not supported|invalid (?:target|source) release: (\d+)(?:\s|$)`, r.Out); m != nil {
+		want, err := strconv.Atoi(m[1] + m[2])
+		if err != nil || want <= 0 {
+			return nil
+		}
+		return javaRelease(t, want, 0)
 	}
 	return nil
+}
+
+// javaRelease compares the requested release with the Java installations
+// visible to the build. Their runtime versions are clues, not proof of which
+// compiler a build tool selected (e.g. through a toolchain).
+func javaRelease(t *Target, want, minimum int) *checks.Diagnosis {
+	d := &checks.Diagnosis{Cause: fmt.Sprintf("the build asks for Java %d, but its compiler doesn't support that release", want)}
+	newer, sameOrOlder := false, false
+	report := func(label, command string) {
+		if got := javaMajor(t, command); got > 0 {
+			newer = newer || got > want
+			sameOrOlder = sameOrOlder || got <= want
+			relation := "requested release"
+			switch {
+			case got < want:
+				relation = fmt.Sprintf("older than Java %d", want)
+			case got > want:
+				relation = fmt.Sprintf("newer than Java %d", want)
+			}
+			d.Check("%s: Java %d (%s)", label, got, relation)
+		} else {
+			d.Check("%s: couldn't check the Java version", label)
+		}
+	}
+
+	home, _ := javaEnv(t, "JAVA_HOME")
+	if home != "" {
+		// Use the Java executable under JAVA_HOME, not whatever happens to be
+		// first on PATH. Do not run a relative path from the project.
+		command := ""
+		if filepath.IsAbs(home) {
+			command = filepath.Join(home, "bin", "java")
+			if runtime.GOOS == "windows" {
+				command += ".exe"
+			}
+		}
+		report("JAVA_HOME", command)
+	}
+	report("java on PATH", javaOnPath(t))
+
+	// A newer runtime is not necessarily a compatible compiler: newer JDKs
+	// can drop old releases, and build toolchains may select a different JDK.
+	direct := len(t.Cmd) > 0 && checks.ToolName(t.Cmd[0]) == "javac"
+	if direct {
+		d.Advise("check javac -version for the compiler on PATH (or the explicit compiler path)")
+	} else {
+		d.Advise("check the JDK the build actually uses (mvn -version or Maven/Gradle toolchain settings)")
+	}
+	if minimum > 0 {
+		d.Advise("the compiler says this release is no longer supported; raise the configured source/target release to Java %d or later, or use an older JDK that still supports Java %d", minimum, want)
+	} else if newer && !sameOrOlder {
+		d.Advise("a newer JDK may have dropped support for Java %d; raise --release (or the configured source/target release), or use an older JDK that still supports Java %d", want, want)
+	} else if direct {
+		d.Advise("if it's older, use a JDK %d or newer that supports the requested release and put its bin directory on PATH, or lower the release", want)
+	} else {
+		d.Advise("if it's older, use JDK %d or newer that supports the requested release and point JAVA_HOME at it, or lower the release in pom.xml or build.gradle", want)
+	}
+	return d
+}
+
+// javaEnv observes extra environment values on the target before the shell's
+// environment. Like exec.Cmd.Env, the last override wins.
+func javaEnv(t *Target, key string) (string, bool) {
+	for i := len(t.Env) - 1; i >= 0; i-- {
+		k, v, ok := strings.Cut(t.Env[i], "=")
+		if ok && (k == key || runtime.GOOS == "windows" && strings.EqualFold(k, key)) {
+			return v, true
+		}
+	}
+	return os.Getenv(key), false
+}
+
+func javaOnPath(t *Target) string {
+	path, overridden := javaEnv(t, "PATH")
+	if !overridden {
+		command, err := exec.LookPath("java")
+		if err != nil || !filepath.IsAbs(command) {
+			return ""
+		}
+		return command
+	}
+	// exec.Command normally resolves PATH in the parent process, not the
+	// child environment. Check the target's PATH when it was overridden.
+	for _, dir := range filepath.SplitList(path) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		command := filepath.Join(dir, "java")
+		if runtime.GOOS == "windows" {
+			command += ".exe"
+		}
+		if found, err := exec.LookPath(command); err == nil {
+			return found
+		}
+	}
+	return ""
+}
+
+func javaMajor(t *Target, command string) int {
+	if command == "" {
+		return 0
+	}
+	out, err := checks.Quiet(10*time.Second, t.Env, command, "-version")
+	if err != nil {
+		return 0
+	}
+	// Java 8 and earlier use 1.x; modern java/openjdk versions use their
+	// release number directly, including early-access versions (e.g. 27-ea).
+	m := checks.Find(`(?m)^(?:java|openjdk)(?: version)? "?([0-9]+)(?:\.([0-9]+))?`, out)
+	if m == nil {
+		return 0
+	}
+	major := m[1]
+	if major == "1" && m[2] != "" {
+		major = m[2]
+	}
+	n, err := strconv.Atoi(major)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // javaHome asks the java on PATH where it lives. Links like Oracle's javapath hide that folder.

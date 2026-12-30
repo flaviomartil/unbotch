@@ -28,7 +28,7 @@ func netRules(t *Target, r *Result) *checks.Diagnosis {
 		d := &checks.Diagnosis{Cause: "it couldn't find the address of " + host}
 		switch found, known := lookupAgain(host); {
 		case found:
-			d.Check("%s resolves now, so the network or DNS was down for a moment", host)
+			d.Check("%s resolves now, so the lookup may have failed only for a while", host)
 			d.Fixes = []checks.Fix{{Desc: "run it again", Safe: true, Apply: func() error { return nil }}}
 			return d
 		case !known:

@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,7 +25,12 @@ func readReqs(path string, depth int) string {
 
 var pyServices = []struct{ pkg, svc string }{{"psycopg", "postgres"}, {"asyncpg", "postgres"}, {"mysqlclient", "mysql"},
 	{"pymysql", "mysql"}, {"mysql-connector", "mysql"}, {"pymongo", "mongodb"}, {"motor", "mongodb"}, {"mongoengine", "mongodb"},
-	{"redis", "redis"}, {"pika", "rabbitmq"}, {"kafka-python", "kafka"}, {"confluent-kafka", "kafka"}, {"nats-py", "nats"}}
+	{"redis", "redis"}, {"django-rq", "redis"}, {"pika", "rabbitmq"}, {"aio-pika", "rabbitmq"}, {"kafka-python", "kafka"}, {"confluent-kafka", "kafka"},
+	{"nats-py", "nats"}, {"elasticsearch", "elasticsearch"}, {"meilisearch", "meilisearch"}, {"pymemcache", "memcached"},
+	{"clickhouse-connect", "clickhouse"}, {"qdrant-client", "qdrant"},
+	{"opensearch-py", "elasticsearch"}, {"pymssql", "sqlserver"}, {"mssql-django", "sqlserver"}, {"cassandra-driver", "cassandra"}, {"neo4j", "neo4j"}, {"neomodel", "neo4j"},
+	{"paho-mqtt", "mqtt"}, {"aiomqtt", "mqtt"}, {"typesense", "typesense"}, {"influxdb-client", "influxdb"}, {"etcd3", "etcd"},
+	{"temporalio", "temporal"}, {"python-arango", "arangodb"}, {"kazoo", "zookeeper"}, {"weaviate-client", "weaviate"}}
 
 func scanPython(root, dir string) ([]*Part, bool) {
 	deps := ""
@@ -40,6 +46,11 @@ func scanPython(root, dir string) ([]*Part, bool) {
 	}
 	deps += strings.ToLower(regexp.MustCompile(`(?m)#.*$`).ReplaceAllString(readReqs(filepath.Join(root, dir, reqs), 3), "")) // "# via redis" isn't a package
 	django := ExistsIn(root, dir, "manage.py")
+	above := "" // manage.py in a folder of its own, with requirements.txt beside that folder
+	if up := filepath.ToSlash(filepath.Dir(dir)); deps == "" && django && dir != "." && ExistsIn(root, up, "requirements.txt") {
+		above = "../requirements.txt"
+		deps = strings.ToLower(regexp.MustCompile(`(?m)#.*$`).ReplaceAllString(readReqs(filepath.Join(root, up, "requirements.txt"), 3), ""))
+	}
 	if deps == "" && !django {
 		return nil, false
 	}
@@ -59,6 +70,10 @@ func scanPython(root, dir string) ([]*Part, bool) {
 		p.Install = cmd
 		p.guess("install", i.file)
 		break
+	}
+	if p.Install == "" && above != "" {
+		p.Install = "pip install -r " + above
+		p.guess("install", filepath.ToSlash(filepath.Join(dir, above)))
 	}
 	if p.Install == "" && ExistsIn(root, dir, "pyproject.toml") {
 		p.Install = "pip install -e ."
@@ -102,6 +117,20 @@ func scanPython(root, dir string) ([]*Part, bool) {
 		p.Run, p.Port, p.role = "uvicorn "+mod+":"+m[1]+" --reload", 8000, "backend"
 		p.guess("run", "FastAPI app in "+f)
 		p.guess("port", "uvicorn's default")
+		// Its own uvicorn.run() can say another port, as a number or a setting with a default.
+		if at, l, m := GrepIn(root, dir, 3, py, regexp.MustCompile(`^\s+port\s*=\s*(?:(\d{2,5})|(?:\w+\.)+(\w+))\s*,`)); at != "" && strings.Contains(readIn(root, ".", at), "uvicorn.run(") {
+			why, n := fmt.Sprintf("%s:%d", at, l), checks.Atoi(m[1])
+			if m[2] != "" {
+				if f, l, d := GrepIn(root, dir, 5, py, regexp.MustCompile(`^\s*`+regexp.QuoteMeta(m[2])+`\s*(?::\s*int\s*)?=\s*(\d{2,5})\b`)); f != "" {
+					why, n = fmt.Sprintf("%s:%d %s", f, l, m[2]), checks.Atoi(d[1])
+				}
+			}
+			if n > 0 && n != p.Port {
+				p.Port = n
+				p.Run += fmt.Sprintf(" --port %d", n)
+				p.guess("port", why)
+			}
+		}
 	case strings.Contains(deps, "flask"):
 		f, _, _ := GrepIn(root, dir, 3, py, regexp.MustCompile(`\bFlask\(`))
 		if f == "" {
@@ -141,17 +170,23 @@ func scanPython(root, dir string) ([]*Part, bool) {
 				break
 			}
 		}
+		if lib := ExistsIn(root, dir, "pyproject.toml") || ExistsIn(root, dir, "setup.py"); p.Run == "" && !lib {
+			if f, why := loneScript(root, dir, ".py"); f != "" { // a script with a requirements.txt, no __main__ guard
+				p.Run = "python " + f
+				p.guess("run", why)
+			}
+		}
 		if p.Run == "" {
 			return nil, ExistsIn(root, dir, "pyproject.toml") || ExistsIn(root, dir, "setup.py")
 		}
 	}
-	sqlite, _, _ := GrepIn(root, dir, 2, py, regexp.MustCompile(`["']sqlite:///|["']django\.db\.backends\.sqlite3["']`))
+	sqlite, _, _ := GrepIn(root, dir, 4, py, regexp.MustCompile(`["']sqlite:///|["']django\.db\.backends\.sqlite3["']|=\s*["']sqlite["']`))
 	for _, s := range pyServices {
 		if sqlite != "" && (s.svc == "postgres" || s.svc == "mysql") {
 			continue // it falls back to SQLite; the server's driver is for deployment
 		}
 		if regexp.MustCompile(`(?:^|[^\w.])` + regexp.QuoteMeta(s.pkg)).MatchString(deps) { // pypika isn't pika; django-redis is redis
-			p.needFrom(s.svc, "package "+s.pkg)
+			p.needPkg(s.svc, "package "+s.pkg)
 		}
 	}
 	if f, _, _ := GrepIn(root, dir, 3, py, regexp.MustCompile(`["']amqps?://`)); f != "" {
@@ -161,6 +196,28 @@ func scanPython(root, dir string) ([]*Part, bool) {
 	if n, why := envPort(root, dir); n > 0 {
 		p.Port = n
 		p.guess("port", why)
+	} else if strings.HasPrefix(p.Run, "python ") && !django && strings.HasSuffix(p.Why["port"], "'s default") {
+		if n, why := configFilePort(root, filepath.ToSlash(filepath.Dir(filepath.Join(dir, strings.Fields(p.Run)[1]))), true); n > 0 {
+			p.Port = n // it starts its own server, with its own settings
+			p.guess("port", why)
+		}
 	}
+	inProjectEnv(p)
 	return []*Part{p}, false
+}
+
+// inProjectEnv makes the commands of a uv, Poetry or Pipenv project use the environment that tool
+// installs into: without it, uvicorn or flask is "not found" unless the environment is active.
+func inProjectEnv(p *Part) {
+	run := map[string]string{"uv": "uv run ", "poetry": "poetry run ", "pipenv": "pipenv run "}[strings.SplitN(p.Install, " ", 2)[0]]
+	if run == "" {
+		return
+	}
+	p.Run = run + p.Run
+	if p.Test != "" {
+		p.Test = run + p.Test
+	}
+	for i := range p.Setup {
+		p.Setup[i] = run + p.Setup[i]
+	}
 }

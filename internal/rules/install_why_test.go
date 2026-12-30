@@ -94,3 +94,45 @@ func TestInstallRuleOnlyForInstalls(t *testing.T) {
 		t.Errorf("npm install: %+v", d)
 	}
 }
+
+// npm ci with a lock file out of date, as npm 10 prints it (seen on a real project): npm's
+// text names `npm ci` because that's what failed, so it isn't passed on as npm's advice.
+func TestNpmCiLockMismatchAdvice(t *testing.T) {
+	out := "npm error code EUSAGE\nnpm error\n" +
+		"npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. " +
+		"Please update your lock file with `npm install` before continuing.\nnpm error\nnpm error Missing: ms@2.1.3 from lock file\n" +
+		"npm error\nnpm error Clean install a project\nnpm error\nnpm error Usage:\nnpm error npm ci\n"
+	for _, cmd := range [][]string{{"npm", "ci"}, {"npm", "ci", "--no-audit"}} {
+		d := Diagnose(&Target{Lang: "node", Cmd: cmd}, &Result{Exit: 1, Out: out})
+		advice := strings.Join(d.Advice, "\n")
+		if strings.Contains(advice, "suggests: npm ci") {
+			t.Errorf("%v: tells you to run npm ci again:\n%s", cmd, advice)
+		}
+		if !strings.Contains(advice, "suggests: npm install") || !strings.Contains(advice, "updated package-lock.json, commit it") {
+			t.Errorf("%v: advice %q", cmd, advice)
+		}
+		if len(d.Fixes) != 1 || !strings.Contains(d.Fixes[0].Desc, "npm install") {
+			t.Errorf("%v: fixes %v", cmd, d.Fixes)
+		}
+	}
+}
+
+// A suggestion is only dropped when it is the command that ran.
+func TestRanAlready(t *testing.T) {
+	for _, c := range []struct {
+		s    string
+		cmd  []string
+		want bool
+	}{
+		{"npm ci", []string{"npm", "ci"}, true},
+		{"npm ci", []string{"/usr/local/bin/npm", "ci", "--no-audit"}, true},
+		{"npm install", []string{"npm", "ci"}, false},
+		{"npm run build", []string{"npm", "run", "dev"}, false},
+		{"docker compose up -d", []string{"node", "app.js"}, false},
+		{"npm ci", nil, false},
+	} {
+		if got := ranAlready(c.s, c.cmd); got != c.want {
+			t.Errorf("ranAlready(%q, %v) = %v", c.s, c.cmd, got)
+		}
+	}
+}

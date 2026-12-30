@@ -31,11 +31,11 @@ func dbRules(t *Target, r *Result) *checks.Diagnosis {
 		d.Advise("create it (PostgreSQL: createdb %s, MySQL: CREATE DATABASE %s;), or run the project's setup script if it has one", name, name)
 		return d
 	}
-	if m := checks.Find("relation \"([^\"]+)\" does not exist|no such table: (\\S+)|Table '([^']+)' doesn't exist|The table `([^`]+)` does not exist", r.Out); m != nil {
+	if m := checks.Find("relation \"([^\"]+)\" does not exist|no such table: ([\\w.]+)|Table '([^']+)' doesn't exist|The table `([^`]+)` does not exist", r.Out); m != nil {
 		d := &checks.Diagnosis{Cause: "the database has no table " + m[1] + m[2] + m[3] + m[4] + " yet, so the migrations probably haven't run"}
 		if cmd := migrateCommand(); cmd != nil {
 			d.Check("this project migrates with: %s", strings.Join(cmd, " "))
-			d.Fixes = []checks.Fix{{Desc: "run the migrations (" + strings.Join(cmd, " ") + ")",
+			d.Fixes = []checks.Fix{{Desc: "run the migrations (" + strings.Join(cmd, " ") + ")", Does: "changes the database",
 				Apply: func() error { return checks.Loud(cmd[0], cmd[1:]...) }}}
 		} else {
 			d.Advise("run the project's migration command. I couldn't find one here")
@@ -66,6 +66,10 @@ func migrateCommand() []string {
 		}
 	}
 	switch {
+	case checks.Exists("artisan"):
+		return []string{"php", "artisan", "migrate"}
+	case checks.Exists(filepath.Join("bin", "rails")):
+		return []string{"ruby", "bin/rails", "db:migrate"}
 	case checks.Exists("manage.py"):
 		return []string{checks.Python(), "manage.py", "migrate"}
 	case checks.Exists(filepath.Join("prisma", "schema.prisma")):

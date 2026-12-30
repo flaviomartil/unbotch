@@ -30,12 +30,13 @@ func nodeRules(t *Target, r *Result) *checks.Diagnosis {
 		}
 		return d
 	}
-	install := checks.Fix{Desc: "install the project's dependencies (" + checks.NpmTool() + " install)", Safe: true,
+	install := checks.Fix{Desc: "install the project's dependencies (" + checks.NpmTool() + " install)", Does: checks.Installs,
 		Apply: func() error { return checks.Loud(checks.NpmTool(), "install") }}
 	if m := checks.Find(`(?:sh: \d+: |sh: |^|\n)'?([\w.\-]+)'?(?:: not found|: command not found| is not recognized)`, r.Out); m != nil && !checks.Exists("node_modules") && len(p.Dependencies)+len(p.DevDependencies) > 0 {
 		d := &checks.Diagnosis{Cause: m[1] + " isn't available because the project's packages aren't installed"}
 		d.Check("there's a package.json but no node_modules folder")
 		d.Fixes = []checks.Fix{install}
+		guardInstall(d, "node")
 		return d
 	}
 	if m := checks.Find(`Cannot find (?:module|package) '([^']+)'`, r.Out); m != nil {
@@ -61,9 +62,18 @@ func nodeRules(t *Target, r *Result) *checks.Diagnosis {
 		if p.Dependencies[pkg] != "" || p.DevDependencies[pkg] != "" {
 			d.Check("%s is in package.json but isn't installed", pkg)
 			d.Fixes = []checks.Fix{install}
+			guardInstall(d, "node")
+		} else if typo := checks.Closest(pkg, append(checks.SortedKeys(p.Dependencies), checks.SortedKeys(p.DevDependencies)...)); typo != "" {
+			// package.json has a near name: adding the right one would fail on the wrong one first.
+			d.Check("package.json lists %q, which looks like a typo for %s", typo, pkg)
+			d.Advise("fix the name in package.json (%q to %q), then run %s install", typo, pkg, checks.NpmTool())
+		} else if want := likelyTypo(pkg, popularNpm); want != "" {
+			// Never offer to add a near-miss of a popular name: look-alike packages wait for that typo.
+			d.Check("%s isn't in package.json, and it's one letter off %s, a package people use a lot: probably a typo", pkg, want)
+			d.Advise("fix the require or import to %q. Installing %q could fetch a look-alike package made to catch this typo", want, pkg)
 		} else {
 			d.Check("%s isn't in package.json", pkg)
-			d.Fixes = []checks.Fix{{Desc: checks.NpmTool() + " add " + pkg, Apply: func() error {
+			d.Fixes = []checks.Fix{{Desc: checks.NpmTool() + " add " + pkg, Does: "changes package.json, " + checks.Installs, Apply: func() error {
 				if checks.NpmTool() == "npm" {
 					return checks.Loud("npm", "install", pkg)
 				}
@@ -119,6 +129,18 @@ func nodeRules(t *Target, r *Result) *checks.Diagnosis {
 }
 
 func nodeMore(t *Target, r *Result) *checks.Diagnosis {
+	if strings.Contains(r.Out, "Could not find a production build in the '") && !checks.Exists(filepath.Join(".next", "BUILD_ID")) {
+		d := &checks.Diagnosis{Cause: "next start serves a finished build, and there isn't one yet"}
+		d.Check("there's no .next/BUILD_ID here")
+		if p, _ := checks.ReadPkg(); p != nil && p.Scripts["build"] != "" {
+			d.Fixes = []checks.Fix{{Desc: "build it first (" + checks.NpmTool() + " run build), then run again", Does: checks.RunsProject,
+				Apply: func() error { return checks.Loud(checks.NpmTool(), "run", "build") }}}
+		} else {
+			d.Advise("build it first: npx next build")
+		}
+		d.Advise("while you're writing code, use next dev instead: it needs no build")
+		return d
+	}
 	if strings.Contains(r.Out, "ERR_OSSL_EVP_UNSUPPORTED") || strings.Contains(r.Out, "0308010C:digital envelope routines") {
 		d := &checks.Diagnosis{Cause: "an old webpack (often inside react-scripts 4) uses a hash that Node 17 and newer turned off"}
 		if v := NodeVersion(); v != "" {
@@ -136,7 +158,7 @@ func nodeMore(t *Target, r *Result) *checks.Diagnosis {
 			d.Cause = fmt.Sprintf("npm found a version clash: %s wants %s@\"%s\", but the project has %s", wanter, pkg, rng, has)
 		}
 		d.Advise("the lasting fix: upgrade the package that wants the older version, if a newer one supports yours")
-		d.Fixes = []checks.Fix{{Desc: "install anyway with npm install --legacy-peer-deps (the clash may still break at runtime)",
+		d.Fixes = []checks.Fix{{Desc: "install anyway with npm install --legacy-peer-deps (the clash may still break at runtime)", Does: checks.Installs,
 			Apply: func() error { return checks.Loud("npm", "install", "--legacy-peer-deps") }}}
 		return d
 	}
@@ -149,7 +171,7 @@ func nodeMore(t *Target, r *Result) *checks.Diagnosis {
 		}
 		d := &checks.Diagnosis{Cause: fmt.Sprintf("%s was built for Node %s, but this is Node %s", pkg, nodeABI(m[1]), nodeABI(m[2]))}
 		d.Check("native packages are compiled for one Node version. Switching Node (nvm, an upgrade) needs a rebuild")
-		d.Fixes = []checks.Fix{{Desc: "rebuild native packages for this Node (npm rebuild)", Safe: true,
+		d.Fixes = []checks.Fix{{Desc: "rebuild native packages for this Node (npm rebuild)", Does: "runs the packages' own build scripts",
 			Apply: func() error { return checks.Loud("npm", "rebuild") }}}
 		return d
 	}
@@ -170,7 +192,7 @@ func nodeMore(t *Target, r *Result) *checks.Diagnosis {
 	}
 	if strings.Contains(r.Out, "@prisma/client did not initialize yet") {
 		d := &checks.Diagnosis{Cause: "the Prisma client hasn't been generated from your schema yet"}
-		d.Fixes = []checks.Fix{{Desc: "generate it (npx prisma generate)", Safe: true, Keep: "add \"postinstall\": \"prisma generate\" to package.json scripts",
+		d.Fixes = []checks.Fix{{Desc: "generate it (npx prisma generate)", Does: "runs the project's Prisma, which writes into node_modules", Keep: "add \"postinstall\": \"prisma generate\" to package.json scripts",
 			Apply: func() error { return checks.Loud("npx", "--no", "prisma", "generate") }}}
 		return d
 	}

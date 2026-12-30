@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>listen EADDRINUSE: address already in use: cause and fix</title>
+<meta name="description" content="Another program is already listening on the port your app wants, often an old copy of the same app that never stopped. How to fix it by hand, and what unbotch does about it.">
+<link rel="canonical" href="https://pritam-ago.github.io/unbotch/errors/eaddrinuse-address-already-in-use/">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#e7e4df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171513" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="listen EADDRINUSE: address already in use: cause and fix">
+<meta property="og:description" content="Another program is already listening on the port your app wants, often an old copy of the same app that never stopped. How to fix it by hand, and what unbotch does about it.">
+<meta property="og:url" content="https://pritam-ago.github.io/unbotch/errors/eaddrinuse-address-already-in-use/">
+<meta property="og:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<link rel="preload" href="../../fonts/schibsted-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../style.css?v=13">
+</head>
+<body>
+<header class="w top">
+  <a class="logo" href="../../">unbotch</a>
+  <nav aria-label="Links"><button type="button" class="find" data-find hidden><span>Search<i> docs and errors</i></span><kbd>/</kbd></button><a href="../../errors/">Errors</a><a href="../../docs/">Docs</a><a href="../../releases/">Releases</a><a href="https://github.com/pritam-ago/unbotch" target="_blank" rel="noopener">GitHub</a></nav>
+</header>
+<main>
+<section class="ehero w">
+  <div>
+    <p class="kicker"><a href="../">Errors</a> · Ports</p>
+    <h1><code>listen EADDRINUSE: address already in use</code></h1>
+    <p class="lede">A port is already in use.</p>
+    <p class="verdict"><span class="tag fix">Fixes it</span><span class="lab">caused for real in the test</span></p>
+  </div>
+  <div class="term" aria-label="The error">
+    <p class="cap"><span>what you see</span><span>Ports</span></p>
+<pre tabindex="0"><span class="e">listen EADDRINUSE: address already in use</span></pre>
+    <p class="cap low"><span>unbotch fixes this</span><span>caused for real</span></p>
+  </div>
+</section>
+
+<section class="w erows">
+  <article class="row">
+    <div class="row-l">
+      <h2 class="tt">Why it happens</h2>
+      <p>Another program is already listening on the port your app wants, often an old copy of the same app that never stopped.</p>
+    </div>
+    <div class="panel fixp">
+      <p class="lab">fix it by hand</p>
+      <ol class="steps">
+    <li>Find who holds the port: <code>lsof -i :3000</code> on macOS and Linux, or <code>netstat -ano | findstr :3000</code> on Windows.</li>
+    <li>Stop that process if you don&#x27;t need it (<code>kill &lt;PID&gt;</code>, or <code>taskkill /PID &lt;PID&gt; /F</code> on Windows).</li>
+    <li>Or run your app on another port, for example <code>PORT=3001 npm start</code>, if your code reads PORT.</li>
+      </ol>
+    </div>
+  </article>
+
+  <article class="row">
+    <div class="row-l">
+      <h2 class="tt"><span>unbotch</span> fixes it</h2>
+      <p>It names the program and PID holding the port, checks that your code reads PORT, and offers to run your app on the next free port without stopping anything.</p>
+      <div class="ctas"><a class="btn pri" href="../../#install">Install unbotch</a><a class="btn" href="../../problems/#p1">How it was scored</a></div>
+    </div>
+    <div class="term" aria-label="How to try it">
+      <p class="cap"><span>run your project through it</span><span>no LLM · nothing leaves your machine</span></p>
+<pre tabindex="0"><span class="f">$</span> unbotch npm start
+<span class="f">$</span> unbotch go run .
+<span class="f">$</span> unbotch python app.py
+<span class="d"># it asks before it changes anything</span></pre>
+      <p class="cap low"><span>This was tested by causing the failure for real in a small project and running it through unbotch.</span></p>
+    </div>
+  </article>
+</section>
+
+<section class="w erel">
+  <p class="lab">related errors · Ports</p>
+  <ul class="egrid">
+    <li><a href="../listen-eacces-permission-denied-0-0-0-0-80/"><code>Error: listen EACCES: permission denied</code><span>explains</span></a></li>
+    <li><a href="../something-is-already-running-on-port-3000/"><code>Something is already running on port 3000</code><span>explains</span></a></li>
+    <li><a href="../go-bind-address-already-in-use/"><code>bind: address already in use</code><span>fixes</span></a></li>
+    <li><a href="../only-one-usage-of-each-socket-address-is-normally-permitted/"><code>Only one usage of each socket address (protocol/network address/port) is normally permitted</code><span>explains</span></a></li>
+    <li><a href="../attempt-to-access-a-socket-in-a-way-forbidden-by-its-access-permissions/"><code>attempt was made to access a socket</code><span>explains</span></a></li>
+    <li><a href="../vite-port-5173-is-already-in-use/"><code>Error: Port 5173 is already in use</code><span>explains</span></a></li>
+  </ul>
+  <p class="more"><a href="../">All 84 errors →</a></p>
+</section>
+</main>
+<footer class="foot">
+  <div class="w">
+    <span>MIT licence · v0.9.0</span>
+    <span>Made by <a href="https://www.vikaspritam.dev" rel="author">Vikas Pritam (coldpacket)</a></span>
+    <a href="../../#install">Install unbotch</a>
+    <a href="https://github.com/pritam-ago/unbotch/issues" target="_blank" rel="noopener">Report a missed error</a>
+    <a href="../../problems/">How it was scored</a>
+    <a href="../../releases/">Release notes</a>
+    <a href="https://github.com/pritam-ago/unbotch" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</footer>
+<script src="../../site.js?v=1" data-up="../../"></script>
+</body>
+</html>

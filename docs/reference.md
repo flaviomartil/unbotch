@@ -9,16 +9,27 @@ Everything unbotch does, in detail. The [README](../README.md) is the short vers
     unbotch npm run dev         any command
     unbotch PORT=3000 go run .  bash-style variables, on Windows too
     unbotch port 8080           what is blocking this port?
+    unbotch doctor              check this machine, no project needed
+    unbotch explain "error..."  what an error means, with nothing to run
+    unbotch setup [folder]      (experimental) install what this project needs and this machine lacks
     unbotch plan [folder]       how to run this project, worked out from its files
     unbotch init [folder]       write that as RUN.md
-    unbotch up [part]           start the project's Node and Go parts, in order
+    unbotch up [part]           start the project's parts, in order
+    unbotch services            the containers unbotch up made: list, logs, stop, start
     unbotch report app.py       run it once and write unbotch-report.md to share
 
-    -y   apply safe fixes without asking
+    -y   apply fixes that change only this run (installs still ask)
     -n   only diagnose
+    --learn  beginner mode: a plain line for each new word
+
+In a folder with nothing it knows how to run, a bare `unbotch` shows this help
+and exits 0. An unknown option, or a file or command it can't start, exits 2.
 
 ## What it fixes itself
-- packages that are declared but not installed (pip into a .venv, npm, yarn, pnpm, go mod)
+- packages that are declared but not installed (pip into a .venv, npm, yarn, pnpm, go mod),
+  as in a project just made with a starter (npm create vite, create-react-app, ng new)
+- a Flask or FastAPI file that only defines its app: it's served (flask run, uvicorn), since
+  `python app.py` would end at once
 - a .env file that nothing loaded
 - a busy port, if your code reads PORT: it runs on a free one for that run
 - the wrong Python, missing linker flags, C or Go files left out of the build
@@ -35,7 +46,14 @@ you've refused them all.
   runs in. For a Windows service or a Docker container it gives the command.
 - Running your project's own database migrations when a table is missing.
 - Moving to another port when other files point at the old one.
-- Anything that downloads or changes more than this run.
+- Installing packages (`npm install`, `pip install -r`): it downloads them, and a package can
+  run its own install script. The question says so.
+- Rebuilding native packages, generating Prisma's client, creating a .env from its sample, and
+  anything else that changes more than this run.
+- A fix for a cause that is only likely, or that nothing on this machine could confirm.
+
+When package.json or a requirements file lists a name one letter off a popular package
+(`reqeusts`, `expresss`), it names the one it was probably meant to be. A misspelled name in an import or an error is never offered for install at all.
 
 ## What it explains, for you to fix
 Crashes in your own code, with the exact line. For Python it also shows the
@@ -56,7 +74,10 @@ logins refused (Prisma P1000 too); MongoDB addresses in the wrong form; failed
 mongodb+srv:// lookups; MySQL 8's login method; a DNS server that didn't answer
 (EAI_AGAIN); require() of an ES-module-only package; NAME=value in a Windows npm
 script; PowerShell's script policy; a missing @types package; container scripts
-with Windows line endings. A command the program itself suggests (like
+with Windows line endings; a PostgreSQL role that doesn't exist, no server on
+its local socket, or an extension like pgvector it doesn't have; `docker compose`
+with no compose file here; a container name already taken; an image with no
+build for this machine. A command the program itself suggests (like
 `docker compose up -d`) is shown as its own advice.
 
 When no rule knows an error, it shows the first line that reads as an error, your
@@ -83,31 +104,65 @@ that can run: install, one-time setup steps (migrations, seed data), build, test
 run, its ports, what it needs (databases, from packages and .env) and what it
 waits for. It says where each guess came from. `unbotch init` writes that as
 RUN.md, and never overwrites one. Neither runs anything from the project.
+A service the project runs without is `optional`, not a need: one that's used only
+when a setting names it, a server database beside SQLite, or a tool's many clients.
+The plan says why, and `unbotch up` doesn't start it.
 A part run by a dev server (vite, next dev, nodemon, tsx watch and the like)
 gets no build step, since the server builds as it goes; a part that runs built
 files (next start, node dist/...) keeps it.
 
 How good are the guesses? On 30 public projects it had never seen, a plan was
-fully right for 13 (7 of 20, then 6 of 10 after fixes). Check what it writes.
+fully right for 13 (7 of 20, then 6 of 10 after fixes). On 36 harder ones
+(larger, or in Ruby, PHP and .NET) it was fully right for 6, before the fixes that followed. Check what it writes.
 [scan-scores.md](scores/scan-scores.md) has every project and what went wrong.
 
 ## up
-`unbotch up` starts a project's Node and Go parts from RUN.md (or from a scan when
-there's none). For each part, one short line per step: check, install, setup,
+`unbotch up` starts a project's Node, Go, Python, Java, Rust, Ruby, PHP and .NET parts from RUN.md (or
+from a scan when there's none). For each part, one short line per step: check, install, setup,
 build, test, run, ready.
 
-- **Trust first.** The first time, and whenever RUN.md changes, it shows every
-  command and asks. The answer is kept in your config folder, never in the
+- **Trust first.** The first time, and whenever RUN.md or a script its commands
+  lead to changes (npm scripts and install hooks, shell scripts, makefiles), it
+  shows every command and those scripts, and asks. The answer is kept in your config folder, never in the
   project. -y doesn't skip this.
+- **Python.** Commands run in the active virtual environment, else the part's or the
+  project's own (.venv, venv or env). When there's none, `pip install` gets a new .venv
+  in the part's folder. uv, Poetry and Pipenv projects use the one their tool keeps.
+- **Java.** On Windows `./mvnw` and `./gradlew` run as mvnw.cmd and gradlew.bat, and
+  elsewhere a wrapper that isn't executable runs through sh. A Spring Boot part skips the
+  separate build step, since running it builds it.
+- **Ruby.** `bundle install` runs again when Gemfile.lock changes. Rails gets `db:prepare` as a
+  setup step (`db:create db:migrate` before Rails 6). It runs `bin/rails server`, not `bin/dev`.
+- **PHP.** Laravel gets `migrate` as a setup step, and `key:generate` only while .env has no
+  APP_KEY: a second key would lock the app out of what the first one encrypted. Without a
+  framework, PHP's own server runs public/index.php or index.php on port 8000.
+- **.NET.** `dotnet restore`, then `dotnet run`, on the port in Properties/launchSettings.json.
+  The databases come from the ConnectionStrings in appsettings.json and the project's packages;
+  a container it starts gets the login from the connection string. SQL Server isn't started for
+  you, since its image needs its licence accepted. An Aspire host stands for the projects it
+  starts. `dotnet ef database update` is a setup step when the project has migrations and doesn't
+  run them itself.
+- **Tauri.** The page and src-tauri are one part, run with the project's Tauri dev script, or
+  `npx tauri dev` when it only has the package. It needs Rust.
 - **Checks.** Tools on PATH, ports free (and who holds them), two parts on one
   port, a missing .env when there's a .env.example (offered, never overwritten),
   and what each part needs (below). A busy
   port gets the same fixes as plain unbotch: another port if the code reads
-  PORT, or stopping its owner. When another part points at the busy port,
+  PORT or its framework takes one (Spring Boot, Django, Flask, uvicorn, Rails, Rack, Jekyll, Laravel, `php -S`), or stopping its owner. When another part points at the busy port,
   stopping the owner is offered first, and the move second, with a warning.
-  These are always asked, even with -y. Values that both .env and
+  These are always asked, even with -y. When none is taken, it says how to free the port, and
+  the parts that wait for this one are skipped before their install and build. Values that both .env and
   .env.example leave empty are listed by name, and it waits for you to fill
   them in. A part whose check warned says `check  1 warning`, not `check ok`.
+- **Failed steps.** A build or test that fails is explained like a failed run, from the folder it
+  failed in. A failed install or build stops the part; a failed test only warns.
+- **First-time setup.** Three things it can do for you, each asked first. A secret the app
+  makes up for itself (JWT_SECRET, SESSION_SECRET, SECRET_KEY, NEXTAUTH_SECRET and the like)
+  that .env and its example leave empty gets a random value, made on this computer and never
+  shown. A key that comes from another company, like STRIPE_SECRET_KEY, is still yours to fill
+  in. A config file that's missing and that git ignores is copied from its sample
+  (database.yml.sample, config.example.json), never over a file. And several one-time setup
+  steps are one question; after a no, each is asked by itself.
 - **Needs.** Each part's needs, with their real ports: addresses in its .env
   (X_HOST and X_PORT pairs too), default addresses in its source, then its
   packages at the usual port. Remote hosts are listed apart. Compose files are
@@ -124,10 +179,27 @@ build, test, run, ready.
   service that will start: what the app needs, what those depend on, all the way
   down, and their one-time helpers; with a port variable for this run when a new
   container must be on another port); an installed Windows service (it shows the
-  admin command, and waits); or a new container for MongoDB, PostgreSQL, MySQL or
-  Redis, named unbotch-<project>-<service>, on 127.0.0.1 only, its data in a
-  named volume labelled made-by=unbotch, login details from .env passed by name
-  (never in a command line), and reused next time.
+  admin command, and waits); or a new container for MongoDB, PostgreSQL, MySQL,
+  Redis (PostgreSQL from pgvector/pgvector when the project uses pgvector), RabbitMQ,
+  Kafka (one KRaft node that tells clients the app's port),
+  Elasticsearch (single node, security off), NATS (with JetStream), Meilisearch,
+  Memcached, Mailpit, ClickHouse, Qdrant or S3 storage (versity/versitygw, since MinIO's
+  images are gone from Docker Hub; with the app's own keys, and the buckets its .env names
+  made in it), named unbotch-<project>-<service>, on 127.0.0.1 only, its
+  data in a named volume labelled made-by=unbotch (Memcached and Mailpit keep
+  none, so they get none), Mailpit's inbox on 8025 and RabbitMQ's management page
+  on 15672 when those ports are free, login details from .env passed by name
+  (never in a command line), and reused next time. It also starts SQL Server (only when the
+  app logs in as sa with a password its image accepts; the question names Microsoft's licence),
+  Cassandra, Neo4j, CouchDB, ArangoDB, SurrealDB, DynamoDB, InfluxDB, Typesense, Weaviate,
+  Chroma, MQTT (Mosquitto, no login), Temporal, LocalStack, Vault, Consul, etcd, ZooKeeper and
+  Gotenberg. A project with OpenSearch's client gets OpenSearch, and one whose migrations
+  create the postgis or timescaledb extension gets a PostgreSQL that has it.
+- **Extras.** A client for MQTT, Typesense, Weaviate, InfluxDB, etcd or ZooKeeper is listed as
+  optional until an address in the settings or the code names a server: many apps have one only
+  for notifications, search or metrics. Weaviate, Chroma, DynamoDB, SurrealDB and Gotenberg use
+  ports many programs do (3000, 8000, 8080), so it takes the setting's name, like
+  WEAVIATE_URL, to tell.
 - **Existing containers.** Compose runs with `--no-recreate`: a container that
   exists is started as it is, never replaced. Before asking, unbotch looks at
   them. One that publishes another port than the app expects isn't started or
@@ -175,11 +247,137 @@ build, test, run, ready.
 
 `unbotch up api` starts one part; `unbotch up -n` prints the steps and runs nothing.
 
+## services
+
+The containers `unbotch up` made stay after it ends (stopped, with their data),
+so the next run can use them again. `unbotch services` shows them, for every
+project, from Docker's `made-by=unbotch` label:
+
+    CONTAINER               IMAGE        STATE    ADDRESS         DATA IN
+    unbotch-shop-memcached  memcached:1  exited   -               -
+    unbotch-shop-redis      redis:7      running  127.0.0.1:6390  unbotch-shop-redis-data
+
+- `unbotch services logs <name>` prints the last 50 lines of its log (`-n 200`
+  for more).
+- `unbotch services stop` stops every one that's running; `stop <name>...` only
+  those. `unbotch services start <name>` starts one again, with its data.
+- A name can be a part of the container's name, like `redis`, when it matches
+  only one. When it matches more, nothing is done and the matches are listed.
+- It never removes a container or a volume. It gives the `docker rm` and
+  `docker volume rm` commands, and says the second deletes the data.
+
 ## report
 `unbotch report` runs the program once, fixes nothing, and writes
 unbotch-report.md: system, tool versions, command, error and diagnosis. Secrets
 and personal details are taken out (.env values, tokens, passwords in URLs, your
 name in paths). Read it before you share it. unbotch never sends it anywhere.
+
+`--out file` writes the report somewhere else. It keeps the program's normal output too,
+whatever the tool, since `go test` and `pytest` print their failures there.
+
+In GitHub Actions, `unbotch report --github <command>` writes why the step failed to the
+step's job summary (after anything earlier steps wrote) and prints one `::error` annotation,
+on the line that broke when it's in the checkout. A step that passes adds nothing, and an
+error unbotch doesn't recognise gets no annotation. The exit code is the command's own.
+A shell step works too: in `bash -ec "cd web && npm ci && npm test"`, unbotch looks at each
+command in turn, so the rules for `npm ci` still apply.
+
+## doctor
+`unbotch doctor` checks the machine itself, with no project needed, the way you'd check a
+new laptop or a classroom computer. It only looks: it never installs, starts or stops
+anything.
+
+- **Tools:** git, Node.js and npm, Python with pip and venv, Java and javac, Go, and whether
+  Docker is running. Each gets its version and where it is.
+- **What it calls broken:** a tool that is installed but can't work. The python that is only
+  Windows' Microsoft Store shortcut, Python without pip or venv (Debian and Ubuntu leave both
+  out), java and javac from two different installs, JAVA_HOME pointing at a folder with no
+  Java, npm missing beside Node, or a user that isn't allowed to use Docker.
+- **What it warns about:** python3 with no python command, python being Python 2, two
+  Pythons on PATH, a JRE without javac, Node older than 18, Docker installed but not running,
+  and a tool installed in its usual folder (like C:\Program Files\nodejs or /usr/local/go/bin)
+  that isn't on PATH.
+- **PATH:** folders that have tools in them but aren't on PATH, so whatever was installed
+  there seems to vanish: Go's bin (go install), npm's global folder (npm install -g), pip's
+  user folder and ~/.local/bin, Homebrew's /opt/homebrew/bin, and ~/.cargo/bin.
+- **Ports:** 3000, 5173, 5432, 8000 and 8080, and which program holds each one that's taken.
+
+Each problem has its fix under it, for you to run. A tool that isn't installed isn't a
+problem: you may not need it. It exits 1 when something installed is broken, and 0
+otherwise. `unbotch doctor --json` prints the same as JSON, for scripts.
+
+## explain
+`unbotch explain` says what an error means when there's no program for unbotch to run: an
+error from a tutorial, a CI log, or a friend's screenshot typed out. Give it the text in
+any of three ways:
+
+    unbotch explain "Error: listen EADDRINUSE: address already in use :::3000"
+    npm run dev 2>&1 | unbotch explain
+    unbotch explain build.log
+
+With no argument and nothing piped in, it asks you to paste the error. It reads the end of a
+long log, where the error is.
+
+It uses the same rules as a real run, so the checks look at this machine and this folder:
+run it in the project where the error happened when you can. When a rule knows a fix,
+explain names it but doesn't apply it; run the command through unbotch to get it. When the
+error has a page on the site, it links to it, and when no rule knows the error but a page
+does, it gives the page's cause and fix. When nothing knows it, it says so and doesn't
+guess. It exits 0 when it knew the error, 1 when it didn't, and 2 when there was no text.
+
+## setup
+**Experimental.** It has been tested on few machines, so read the commands it shows before you
+answer, and expect its output to change.
+
+`unbotch setup` reads what a project needs, compares it with this machine, and installs
+what's missing through the system's package manager, after showing the exact commands and
+asking. It only reads the project's files: nothing in the project runs, and the installs run
+from your home folder, not from the project.
+
+- **What it reads:** Node from package.json (and its `engines`), `.nvmrc` and `.node-version`;
+  pnpm or Yarn from the lock file or `packageManager`; Python from requirements.txt,
+  pyproject.toml (`requires-python`), Pipfile, `.python-version` and runtime.txt; Go from
+  go.mod (`go` and `toolchain`); Java from pom.xml and build.gradle (the release they compile
+  for), with Maven or Gradle when there's no mvnw or gradlew; Rust from Cargo.toml;
+  `.tool-versions`; Docker from a compose file; and the databases the project connects to
+  (PostgreSQL, MySQL, Redis, MongoDB), as `unbotch plan` finds them. A database a compose
+  file runs needs Docker, not a database of its own, and so do RabbitMQ, Kafka and the other
+  services `unbotch up` starts in a container.
+- **What it compares with:** the versions `unbotch doctor` finds. Each need is ok, missing,
+  old (older than the project asks for), other (a pin like `.nvmrc` that a newer version may
+  not satisfy), broken (like Python without pip), or stopped (a database or Docker that's
+  installed but not running).
+- **How it installs:** with winget (or scoop) on Windows, Homebrew on macOS, and apt or dnf on
+  Linux. It never downloads an installer itself. On Linux it uses sudo, says so first, and
+  runs `apt-get update` before apt installs. Before an apt or dnf install of a version the
+  project needs, it checks what apt or dnf would install, and when that's too old it says so
+  instead of installing it.
+- **What stays yours:** a pinned Node version (use a version manager like fnm or nvm),
+  starting a database or Docker, anything the package manager has no package for (it names
+  the site, and for databases the `docker run` line), and any agreement winget or an
+  installer shows.
+
+It asks once for all the commands. Answer no and it asks for each one. `--yes` (or `-y`)
+installs without asking, except with sudo, which is always asked about, and `--dry-run` (or `-n`) only shows the commands. With nobody to
+ask, it installs nothing. `unbotch setup ~/code` looks at every repository under a folder and
+puts their needs together, the newest version each one asks for. It exits 0 when nothing is
+missing or everything chosen installed, and 1 when something is still to do.
+
+## Beginner mode
+`--learn`, or `UNBOTCH_LEARN=1` in the environment, adds one plain line for each word in
+unbotch's output that someone learning to code may not know yet: PATH, a port, localhost, a
+process and its PID, a lockfile, dependencies, a peer dependency, a package manager, an npm
+script, a venv, an environment variable, the JDK and the JRE, JAVA_HOME, a Go module, Docker,
+sudo, line endings and certificates. Each word is explained once a run, under the diagnosis,
+`doctor`, `explain` or `plan` output that used it, and under the line that used it in
+`unbotch up`. Without it, the output is exactly as before.
+
+    unbotch --learn npm start
+    unbotch doctor --learn
+    unbotch explain --learn "Error: listen EADDRINUSE: address already in use :::3000"
+
+The words and their lines are in one place, `internal/learn/learn.go`, for anyone who wants
+to add one.
 
 ## What it can't do
 - Notice a wrong answer. If the program exits normally, unbotch stays quiet.
@@ -189,8 +387,8 @@ name in paths). Read it before you share it. unbotch never sends it anywhere.
 ## Good to know
 - It runs your program again after a fix, and sometimes once more to find a
   crash. Don't use it on something that charges cards.
-- `-y` never installs a package that isn't already in your project files,
-  because misspelled package names are a real way to get malware.
+- `-y` never installs anything by itself: it asks. A misspelled package name is a real way to
+  get malware, and so is an install script.
 - On Windows it checks ports without listening on the network, so Windows
   Firewall doesn't ask about it.
 - On Windows, colours need a console that understands escape codes. unbotch

@@ -174,6 +174,11 @@ func main() {
 				}
 			}
 		}
+		if exists("stopsearly") && strings.Contains(strings.Join(args, " "), "UNBOTCH_LOGIN") {
+			write("containers/"+c, "exited 14")
+			fmt.Fprintf(os.Stderr, "Error response from daemon: container %s is not running\n", c)
+			os.Exit(1)
+		}
 		if exists("loginerror") && strings.Contains(strings.Join(args, " "), "UNBOTCH_LOGIN") {
 			fmt.Fprintln(os.Stderr, "MongoServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017")
 			os.Exit(1)

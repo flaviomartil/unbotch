@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>No matching distribution found for reqeusts: cause and fix</title>
+<meta name="description" content="pip can&#x27;t find a package by that name. How to fix it by hand, and what unbotch does about it.">
+<link rel="canonical" href="https://pritam-ago.github.io/unbotch/errors/no-matching-distribution-found-misspelled-package/">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#e7e4df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171513" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="No matching distribution found for reqeusts: cause and fix">
+<meta property="og:description" content="pip can&#x27;t find a package by that name. How to fix it by hand, and what unbotch does about it.">
+<meta property="og:url" content="https://pritam-ago.github.io/unbotch/errors/no-matching-distribution-found-misspelled-package/">
+<meta property="og:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<link rel="preload" href="../../fonts/schibsted-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../style.css?v=13">
+</head>
+<body>
+<header class="w top">
+  <a class="logo" href="../../">unbotch</a>
+  <nav aria-label="Links"><button type="button" class="find" data-find hidden><span>Search<i> docs and errors</i></span><kbd>/</kbd></button><a href="../../errors/">Errors</a><a href="../../docs/">Docs</a><a href="../../releases/">Releases</a><a href="https://github.com/pritam-ago/unbotch" target="_blank" rel="noopener">GitHub</a></nav>
+</header>
+<main>
+<section class="ehero w">
+  <div>
+    <p class="kicker"><a href="../">Errors</a> · Starters and beginners</p>
+    <h1><code>No matching distribution found for reqeusts</code></h1>
+    <p class="lede">A misspelled package name, which could install a look-alike (typosquatting).</p>
+    <p class="verdict"><span class="tag">Explains it</span><span class="lab">its real error text replayed in the test</span></p>
+  </div>
+  <div class="term" aria-label="The error">
+    <p class="cap"><span>what you see</span><span>Starters and beginners</span></p>
+<pre tabindex="0"><span class="e">No matching distribution found for reqeusts</span></pre>
+    <p class="cap low"><span>unbotch explains this</span><span>real text replayed</span></p>
+  </div>
+</section>
+
+<section class="w erows">
+  <article class="row">
+    <div class="row-l">
+      <h2 class="tt">Why it happens</h2>
+      <p>pip can&#x27;t find a package by that name. When the name is one letter off a popular package, it&#x27;s almost always a typo, and installing the misspelled name is risky: look-alike packages are published to catch exactly that slip.</p>
+    </div>
+    <div class="panel fixp">
+      <p class="lab">fix it by hand</p>
+      <ol class="steps">
+    <li>Fix the name in requirements.txt (or the import) to the package you meant, like <code>requests</code> for <code>reqeusts</code>.</li>
+    <li>If the name really is right, look it up on pypi.org before installing it.</li>
+      </ol>
+    </div>
+  </article>
+
+  <article class="row">
+    <div class="row-l">
+      <h2 class="tt"><span>unbotch</span> explains it</h2>
+      <p>It names the popular package the name is one letter off, and never offers to install the misspelled one.</p>
+      <div class="ctas"><a class="btn pri" href="../../#install">Install unbotch</a><a class="btn" href="../../problems/#p105">How it was scored</a></div>
+    </div>
+    <div class="term" aria-label="How to try it">
+      <p class="cap"><span>run your project through it</span><span>no LLM · nothing leaves your machine</span></p>
+<pre tabindex="0"><span class="f">$</span> unbotch npm start
+<span class="f">$</span> unbotch go run .
+<span class="f">$</span> unbotch python app.py
+<span class="d"># it names the cause; the fix is yours to make</span></pre>
+      <p class="cap low"><span>This was tested by replaying this error's real text, not by causing the failure itself, so it shows that unbotch recognises the error.</span></p>
+    </div>
+  </article>
+</section>
+
+<section class="w erel">
+  <p class="lab">related errors · Starters and beginners</p>
+  <ul class="egrid">
+    <li><a href="../node-util-does-not-provide-an-export-named-styletext/"><code>SyntaxError: The requested module &#x27;node:util&#x27; does not provide an export named &#x27;styleText&#x27;</code><span>explains</span></a></li>
+    <li><a href="../gradle-task-run-not-found-in-root-project/"><code>Task &#x27;run&#x27; not found in root project</code><span>explains</span></a></li>
+    <li><a href="../gradle-cannot-find-a-java-installation-on-your-machine/"><code>Cannot find a Java installation on your machine</code><span>explains</span></a></li>
+    <li><a href="../express-5-listening-on-port-then-quits/"><code>Express 5 says &quot;listening on port 3000&quot;, then quits</code><span>explains</span></a></li>
+  </ul>
+  <p class="more"><a href="../">All 84 errors →</a></p>
+</section>
+</main>
+<footer class="foot">
+  <div class="w">
+    <span>MIT licence · v0.9.0</span>
+    <span>Made by <a href="https://www.vikaspritam.dev" rel="author">Vikas Pritam (coldpacket)</a></span>
+    <a href="../../#install">Install unbotch</a>
+    <a href="https://github.com/pritam-ago/unbotch/issues" target="_blank" rel="noopener">Report a missed error</a>
+    <a href="../../problems/">How it was scored</a>
+    <a href="../../releases/">Release notes</a>
+    <a href="https://github.com/pritam-ago/unbotch" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</footer>
+<script src="../../site.js?v=1" data-up="../../"></script>
+</body>
+</html>

@@ -3,6 +3,7 @@ package up
 import (
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +37,15 @@ func checkPart(p *plan.UpPart, all []*plan.UpPart, taken map[int]string) string 
 			continue
 		}
 		seen[f[0]] = true
+		if p.Kind == "python" && fromPackages[f[0]] {
+			if p.Venv == "" || checks.Has("python") || checks.Has("python3") || checks.Has("py") {
+				if p.Venv != "" || checks.Has(f[0]) {
+					continue // the virtual environment has it
+				}
+			} else {
+				return "Python isn't installed, or isn't on your PATH"
+			}
+		}
 		if !checks.Has(f[0]) {
 			if f[0] == "pnpm" || f[0] == "yarn" {
 				root := p.Root
@@ -52,11 +62,17 @@ func checkPart(p *plan.UpPart, all []*plan.UpPart, taken map[int]string) string 
 				}
 				return f[0] + " isn't installed, or isn't on your PATH. To install it: " + how
 			}
+			if how := rules.ToolInstall(f[0], runtime.GOOS); how != "" {
+				return f[0] + " isn't installed, or isn't on your PATH. To install it: " + how
+			}
 			return f[0] + " isn't installed, or isn't on your PATH"
 		}
 	}
 	if p.Kind == "node" && !checks.Has("node") {
 		return "node isn't installed, or isn't on your PATH"
+	}
+	if plan.RunsTauri(p.Dir, p.Run) && !checks.Has("cargo") {
+		return "Rust isn't installed, or isn't on your PATH, and Tauri needs it. To install it: " + rules.ToolInstall("cargo", runtime.GOOS)
 	}
 
 	// Ports: free, and not wanted by another part. A busy one gets the fixes plain unbotch offers.
@@ -72,6 +88,7 @@ func checkPart(p *plan.UpPart, all []*plan.UpPart, taken map[int]string) string 
 			why := fmt.Sprintf("port %d is busy: %s", port, strings.Join(append([]string{d.Cause}, d.Checks...), "; "))
 			plan.UpSay(p, "check", term.Yellow(why))
 			if !fixBusyPort(p, all, port, i == 0, d, taken) {
+				busyAdvice(p, all, port, i == 0, d)
 				return fmt.Sprintf("port %d is busy, and nothing was changed", port)
 			}
 			if i == 0 {
@@ -85,6 +102,10 @@ func checkPart(p *plan.UpPart, all []*plan.UpPart, taken map[int]string) string 
 	// folder or a folder it runs, never overwritten.
 	for _, s := range rules.EnvSamplesNear(p.Dir) {
 		env, example := s.Target, s.Sample
+		if envAsked(all, env) {
+			continue // another part in this folder reads the same file
+		}
+		p.EnvAsked = append(p.EnvAsked, env)
 		tgt, smp := rules.RelSlash(p.Dir, env), rules.RelSlash(p.Dir, example)
 		if !checks.Exists(env) {
 			if term.Questions.Confirm(fmt.Sprintf("%s: there's no %s, only %s. Create %s from it?", p.Name, tgt, smp, tgt)) == term.Yes {
@@ -97,16 +118,21 @@ func checkPart(p *plan.UpPart, all []*plan.UpPart, taken map[int]string) string 
 				p.Warn(term.Yellow("no "+tgt+": ") + "the app may miss its settings")
 			}
 		}
-		if names := emptyInBoth(env, example); len(names) > 0 {
+		makeSecrets(p, env, tgt, leftEmpty(all, env, example))
+		if names := leftEmpty(all, env, example); len(names) > 0 {
 			list := strings.Join(names, ", ")
 			if term.Questions.Wait(p.Name + ": fill in " + list + " in " + tgt + ", then press Enter") {
-				if names = emptyInBoth(env, example); len(names) > 0 {
+				if names = leftEmpty(all, env, example); len(names) > 0 {
 					p.Warn(term.Yellow("still empty in " + tgt + ": " + strings.Join(names, ", ")))
 				}
 			} else {
 				p.Warn(term.Yellow("empty in "+tgt+": "+list) + ". Fill them in if the app needs them")
 			}
 		}
+	}
+
+	if !sharesFolder(p, all) {
+		offerConfigs(p)
 	}
 
 	// Services: what it needs, where the app and compose disagree, and what isn't answering.
@@ -117,6 +143,9 @@ func checkPart(p *plan.UpPart, all []*plan.UpPart, taken map[int]string) string 
 	}
 	if len(list) > 0 {
 		plan.UpSay(p, "needs", strings.Join(list, ", "))
+	}
+	if len(p.Optional) > 0 {
+		plan.UpSay(p, "needs", term.Dim("not started, because it runs without them: "+strings.Join(p.Optional, ", ")))
 	}
 	root := p.Root
 	if root == "" {
@@ -139,6 +168,28 @@ func checkPart(p *plan.UpPart, all []*plan.UpPart, taken map[int]string) string 
 		p.Warn(term.Yellow(notAnswering(n)+". ") + services.HowToStart(p.Dir, n))
 	}
 	return ""
+}
+
+// sharesFolder: a part before p in the list has the same folder, so its files were asked about.
+func sharesFolder(p *plan.UpPart, all []*plan.UpPart) bool {
+	for _, q := range all {
+		if q == p {
+			return false
+		}
+		if filepath.Clean(q.Dir) == filepath.Clean(p.Dir) {
+			return true
+		}
+	}
+	return false
+}
+
+func envAsked(all []*plan.UpPart, env string) bool {
+	for _, q := range all {
+		if checks.Contains(q.EnvAsked, env) {
+			return true
+		}
+	}
+	return false
 }
 
 // emptyInBoth lists the names .env leaves empty that .env.example leaves empty too: values
@@ -173,7 +224,7 @@ func fixBusyPort(p *plan.UpPart, all []*plan.UpPart, port int, main bool, d *che
 		offers = append(offers, offer{Fix: f})
 	}
 	if main && !strings.Contains(p.Run, "PORT=") {
-		if f, n, _ := plan.GrepIn(p.Dir, ".", 3, srcExts, rules.ReadsPort); f != "" {
+		if f, n := rules.PortFromEnv(p.Dir); f != "" {
 			if free := freeFor(port, all, taken); free > 0 {
 				var warnings []string
 				for _, m := range pointsAt(p, all, port) {
@@ -185,6 +236,27 @@ func fixBusyPort(p *plan.UpPart, all []*plan.UpPart, port int, main bool, d *che
 						p.Warnings += len(warnings) // they still point at the old port
 						return nil
 					}}, warnings: warnings}
+				if len(warnings) == 0 {
+					offers = append([]offer{move}, offers...)
+				} else {
+					offers = append(offers, move)
+				}
+			}
+		}
+	}
+	if len(offers) == len(d.Fixes) && main { // the code doesn't read PORT, but its framework may take one
+		if free := freeFor(port, all, taken); free > 0 {
+			if how, apply := movePort(p, free); how != "" {
+				var warnings []string
+				for _, m := range pointsAt(p, all, port) {
+					warnings = append(warnings, fmt.Sprintf("%s points at port %d: it would still use the old port", m, port))
+				}
+				move := offer{Fix: checks.Fix{Desc: fmt.Sprintf("run on port %d instead, %s", free, how), Apply: func() error {
+					apply()
+					p.Port = free
+					p.Warnings += len(warnings)
+					return nil
+				}}, warnings: warnings}
 				if len(warnings) == 0 {
 					offers = append([]offer{move}, offers...)
 				} else {
@@ -212,8 +284,6 @@ func fixBusyPort(p *plan.UpPart, all []*plan.UpPart, port int, main bool, d *che
 	}
 	return false
 }
-
-var srcExts = []string{".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".go", ".py", ".java"}
 
 // freeFor finds a free port after port that no part has claimed or plans to use.
 func freeFor(port int, all []*plan.UpPart, taken map[int]string) int {

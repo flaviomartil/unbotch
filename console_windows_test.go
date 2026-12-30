@@ -148,7 +148,7 @@ func trustedNodeApp(t *testing.T, files map[string]string) (dir string, env []st
 	dir = testkit.Setup(t, all)
 	cfg := t.TempDir()
 	t.Setenv("UNBOTCH_CONFIG_DIR", cfg)
-	if err := plan.Trust(dir, plan.PlanHash(runmd)); err != nil {
+	if err := plan.Trust(dir, plan.TrustHash(dir, runmd)); err != nil {
 		t.Fatal(err)
 	}
 	return dir, []string{"UNBOTCH_CONFIG_DIR=" + cfg}

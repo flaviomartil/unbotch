@@ -21,36 +21,128 @@ import (
 
 const reportFile, reportHead = "unbotch-report.md", "# unbotch report"
 
+// ReportOptions say where unbotch report writes. GitHub writes a job summary and an annotation
+// for GitHub Actions instead of unbotch-report.md.
+type ReportOptions struct {
+	Out    string // the file to write, instead of unbotch-report.md
+	GitHub bool
+}
+
 // Report runs the program once, diagnoses it without fixing anything, and writes a report
 // the user can share. It never sends it anywhere.
-func Report(t *rules.Target, version string) int {
-	if b, err := os.ReadFile(reportFile); err == nil && !bytes.HasPrefix(b, []byte(reportHead)) {
-		term.Say(term.Red("unbotch: ") + reportFile + " is already here and unbotch didn't write it, so I left it alone")
+func Report(t *rules.Target, version string, o ReportOptions) int {
+	file := reportFile
+	if o.Out != "" {
+		file = o.Out
+	}
+	// In GitHub Actions the report goes into the job summary. GitHub keeps that file for this
+	// step only, and other steps' summaries are added to, not replaced.
+	summary := o.GitHub && o.Out == "" && os.Getenv("GITHUB_STEP_SUMMARY") != ""
+	if summary {
+		file = os.Getenv("GITHUB_STEP_SUMMARY")
+	} else if b, err := os.ReadFile(file); err == nil && !bytes.HasPrefix(b, []byte(reportHead)) && !bytes.HasPrefix(b, []byte(githubHead)) {
+		term.Say(term.Red("unbotch: ") + file + " is already here and unbotch didn't write it, so I left it alone")
 		return 2
 	}
 	term.Say(term.Dim("> " + t.String()))
+	t.AllOut = true // go test and pytest print their failures on stdout
 	r := run(t)
 	var d *checks.Diagnosis
 	if !r.Ok() {
-		d = rules.Diagnose(t, r)
+		d = diagnoseScript(t, r)
 		d.Print(0)
 	}
+	if o.GitHub && d == nil {
+		return r.Exit // it passed: nothing to add to the summary
+	}
 	env := map[string]string{}
-	files, _ := filepath.Glob(".env*")
-	for _, f := range files {
+	for _, f := range envFiles(".") {
 		for k, v := range checks.ParseEnvFile(f) {
 			env[k] = v
 		}
 	}
-	text, n := redact(reportText(t, r, d, version), env)
-	text += fmt.Sprintf("\n## Removed\n\n- %d values from .env files and secret environment variables\n- %d passwords in URLs\n"+
-		"- %d tokens, keys and other secrets\n- %d names, emails and home folders\n", n.env, n.urls, n.secrets, n.names)
-	if err := os.WriteFile(reportFile, []byte(text), 0o644); err != nil {
+	var text string
+	if o.GitHub {
+		text = githubText(t, r, d, version)
+	} else {
+		text = reportText(t, r, d, version)
+	}
+	text, n := redact(text, env)
+	if o.GitHub {
+		text += githubFoot(n, version)
+	} else {
+		text += fmt.Sprintf("\n## Removed\n\n- %d values from .env files and secret environment variables\n- %d passwords in URLs\n"+
+			"- %d tokens, keys and other secrets\n- %d names, emails and home folders\n", n.env, n.urls, n.secrets, n.names)
+	}
+	var err error
+	if summary {
+		err = appendFile(file, text)
+	} else {
+		err = os.WriteFile(file, []byte(text), 0o644)
+	}
+	if err != nil {
 		term.Say(term.Red("unbotch: ") + err.Error())
 		return 2
 	}
-	term.Say(term.Green("\nWrote ") + reportFile + ". Secrets and personal details are taken out, but read it before you share it. Nothing was sent anywhere.")
+	if o.GitHub {
+		if a := annotation(d, env); a != "" {
+			fmt.Println(a)
+		}
+		if summary {
+			term.Say(term.Green("\nWrote ") + "why it failed to this step's job summary. Secrets and personal details are taken out.")
+			return r.Exit
+		}
+	}
+	term.Say(term.Green("\nWrote ") + file + ". Secrets and personal details are taken out, but read it before you share it. Nothing was sent anywhere.")
 	return r.Exit
+}
+
+// envFiles are every .env file in the project, also in its parts' folders.
+func envFiles(dir string) []string {
+	var fs []string
+	filepath.WalkDir(dir, func(p string, e os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if e.IsDir() {
+			if p != dir && checks.NotTheApp[e.Name()] {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasPrefix(e.Name(), ".env") || strings.HasSuffix(e.Name(), ".env") {
+			fs = append(fs, p)
+		}
+		return nil
+	})
+	return fs
+}
+
+func appendFile(name, s string) error {
+	f, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(s); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// diagnoseScript diagnoses a shell script command by command: rules know `npm ci`, not
+// `bash -c "npm ci && npm test"`. The first command a rule recognises wins.
+func diagnoseScript(t *rules.Target, r *rules.Result) *checks.Diagnosis {
+	if s := shellScript(t.Cmd); s != "" {
+		for _, c := range scriptCommands(s) {
+			sub := *t
+			sub.Cmd, sub.Lang = c, checks.LangOfCmd(c)
+			if d := rules.Diagnose(&sub, r); !d.Echo && !strings.HasPrefix(d.Cause, "I don't recognise") {
+				return d
+			}
+		}
+	}
+	return rules.Diagnose(t, r)
 }
 
 // Tools whose versions matter, per language.
@@ -105,6 +197,9 @@ func reportText(t *rules.Target, r *rules.Result, d *checks.Diagnosis, version s
 	}
 	if d != nil {
 		fmt.Fprintf(&b, "\n## Diagnosis\n\n%s\n", d.Cause)
+		if d.Likely {
+			b.WriteString("\nThis is likely, not certain.\n")
+		}
 		if d.File != "" {
 			name := d.File
 			if rel := checks.RelPath(d.File); rel != "" {
@@ -112,8 +207,11 @@ func reportText(t *rules.Target, r *rules.Result, d *checks.Diagnosis, version s
 			}
 			fmt.Fprintf(&b, "\nAt %s:%d: `%s`\n", filepath.ToSlash(name), d.Line, rules.SrcLine(d.File, d.Line))
 		}
-		for _, c := range d.Checks {
+		for _, c := range d.SharedChecks() {
 			fmt.Fprintf(&b, "- checked: %s\n", c)
+		}
+		if d.Earlier != "" {
+			fmt.Fprintf(&b, "- %s\n", d.EarlierNote())
 		}
 		for _, a := range d.Advice {
 			fmt.Fprintf(&b, "- try: %s\n", a)
@@ -146,7 +244,8 @@ var (
 	keyValue   = regexp.MustCompile(`(?i)\b(\w*?(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|credentials?|private[_-]?key))(["']?\s*[:=]\s*["']?)([^\s"'&,;}]+)`)
 	usersPath  = regexp.MustCompile(`(?i)\b([A-Z]:[\\/]+Users[\\/]+)([^\\/\s"'<>:]+)`)
 	unixHome   = regexp.MustCompile(`(/(?:home|Users)/)([^/\s"'<>:]+)`)
-	email      = regexp.MustCompile(`\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b`)
+	// The domain ends in a name of letters (.com, .co.uk): ms@2.1.3 and lodash@4.17.21 are packages.
+	email = regexp.MustCompile(`\b[\w.+-]+@(?:[\w-]+\.)+[A-Za-z]{2,}\b`)
 )
 
 // redact removes secrets and personal details from s: .env values, secret-looking

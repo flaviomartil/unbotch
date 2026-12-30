@@ -14,7 +14,7 @@ import (
 )
 
 // unbotch up starts a project: it reads RUN.md (or scans the folder), checks, installs,
-// builds, tests and runs each part, in the order "after" asks for. Node and Go parts only.
+// builds, tests and runs each part, in the order "after" asks for.
 
 // loadPlan reads RUN.md, or scans the folder when there's none. text is what trust is about.
 func loadPlan(root string) (pl *plan.Plan, text, source string, errs []error) {
@@ -24,17 +24,6 @@ func loadPlan(root string) (pl *plan.Plan, text, source string, errs []error) {
 	}
 	pl = plan.ScanProject(root)
 	return pl, pl.RunMD(), "a scan of this folder (there's no RUN.md)", nil
-}
-
-// partKind says whether unbotch up can run a part: by its run command.
-func partKind(p *plan.Part) string {
-	switch strings.ToLower(strings.Fields(p.Run + " x")[0]) {
-	case "npm", "npx", "yarn", "pnpm", "bun", "node":
-		return "node"
-	case "go":
-		return "go"
-	}
-	return ""
 }
 
 // upOrder puts each part after the parts it waits for. A loop in "after" is an error.
@@ -103,9 +92,11 @@ func UpCommand(args []string, o checks.Options) int {
 			continue
 		}
 		if k := partKind(p); k != "" {
-			parts = append(parts, &plan.UpPart{Part: p, Kind: k, Dir: filepath.Join(root, p.Folder), Root: root})
+			u := &plan.UpPart{Part: p, Kind: k, Dir: filepath.Join(root, p.Folder), Root: root}
+			getReady(u)
+			parts = append(parts, u)
 		} else {
-			term.Say(term.Dim(p.Name + ": skipped, unbotch up runs Node and Go parts only"))
+			term.Say(term.Dim(p.Name + ": skipped, unbotch up runs Node, Go, Python, Java, Rust, Ruby, PHP and .NET parts only"))
 		}
 	}
 	for _, n := range only {
@@ -119,6 +110,10 @@ func UpCommand(args []string, o checks.Options) int {
 		}
 	}
 	if len(parts) == 0 {
+		if s := plan.Unsupported(root, false); s != "" && len(pl.Parts) == 0 {
+			term.Say(term.Red("unbotch up: ") + s)
+			return 2
+		}
 		term.Say(term.Red("unbotch up: ") + "nothing to run here. unbotch plan shows what I found")
 		return 2
 	}
@@ -148,6 +143,9 @@ func printSteps(parts []*plan.UpPart, source string) {
 			term.Say(fmt.Sprintf("  %d. %s", n, fmt.Sprintf(f, a...)))
 		}
 		step("check the tools, ports, .env and databases it needs")
+		if p.Venv != "" && p.Install != "" && !checks.Exists(p.Venv) {
+			step("make a virtual environment: %s", filepath.Base(p.Venv))
+		}
 		if p.Install != "" {
 			step("install, if the lock file is newer than what's installed: %s", p.Install)
 		}

@@ -1,6 +1,8 @@
 # Common setup and run problems
 
-The 100 setup and run problems this list covers, for Node (MERN, Next.js) and Go projects.
+The 100 setup and run problems this list covers, for Node (MERN, Next.js) and Go projects, and 5 more
+(101 to 105) found on 2026-12-29 by running fresh starter projects (Vite, Next.js, Angular, Express,
+Flask, Spring Boot and others) the way someone learning to code would. The 5 are scored as work on.
 
 **Where the error text comes from.** Each error text was searched on GitHub issues, and is shown
 only where it was found word for word in the linked issue, its title or a comment. Where it
@@ -16,6 +18,15 @@ setup to fix it, asking first), **EXPLAIN** (it can say the cause; the change is
 **Work on / held back.** A random 70 are worked on; 30 are held back to score once, untouched.
 The split was made with a fixed seed (20261223) and committed before any work on them.
 
+**No longer held back in full.** The held-back score, 13 of 28 fixed or explained and 3 wrong, was
+taken before any rule was written for them. Since then 6, 14, 22, 69, 72, 84 and 97 have had rules or fixes that
+cover them, so a higher score on this set now doesn't show how unbotch does on a problem it hasn't
+seen. A new set will be drawn for that.
+
+**What "explained" means.** The answer had at least one word a right answer needs. It's a check a
+program can make, not a person's judgement. Most problems replay the error text, which tests that
+unbotch recognises it, not that it checks the machine well.
+
 ## Ports
 
 | # | Problem | Error text | Source | How often | unbotch | Set |
@@ -25,7 +36,7 @@ The split was made with a fixed seed (20261223) and committed before any work on
 | 3 | Create React App finds its port taken | `Something is already running on port 3000` | unverified | common | FIX | work on |
 | 4 | Go: address already in use | `bind: address already in use` | [issue](https://github.com/Chaguar/orderer/issues/1489) | common | FIX | held back |
 | 5 | Windows: only one program may use a socket address | `Only one usage of each socket address (protocol/network address/port) is normally permitted` | [issue](https://github.com/2E0LXY/ultimate-meshcore/issues/8) | common | FIX | held back |
-| 6 | Windows: a port is reserved or blocked | `An attempt was made to access a socket in a way forbidden by its access permissions` | [issue](https://github.com/atc0005/check-cert/issues/200) | sometimes | EXPLAIN | held back |
+| 6 | Windows: a port is reserved or blocked | `attempt was made to access a socket` | [issue](https://github.com/atc0005/check-cert/issues/200) | sometimes | EXPLAIN | held back |
 | 7 | Vite's port is taken (strictPort) | `Error: Port 5173 is already in use` | unverified | common | FIX | work on |
 
 ## Packages
@@ -176,11 +187,21 @@ The split was made with a fixed seed (20261223) and committed before any work on
 | 99 | A path is too long | `ENAMETOOLONG` | [issue](https://github.com/oven-sh/bun/issues/49604) | common | EXPLAIN | held back |
 | 100 | A shell script has Windows line endings | `$'\r': command not found` | [issue](https://github.com/spivanatalie64/acreetionos-plasma/issues/12) | common | EXPLAIN | held back |
 
+## Starters and beginners
+
+| # | Problem | Error text | Source | How often | unbotch | Set |
+|---|---|---|---|---|---|---|
+| 101 | Node is too old for a package, and it crashes inside it | `does not provide an export named 'styleText'` | [issue](https://github.com/zernie/testbud/issues/757) | rare | EXPLAIN | work on |
+| 102 | Gradle: a Spring Boot project has no run task | `Task 'run' not found in root project` | [issue](https://github.com/grails-samples/grails-petclinic/issues/29) | sometimes | EXPLAIN | work on |
+| 103 | Gradle wants a Java release that isn't installed (toolchain) | `Cannot find a Java installation on your machine` | [issue](https://github.com/skiptools/skip/issues/161) | rare | EXPLAIN | work on |
+| 104 | Express 5 says it's listening, then quits: the port was taken | `app.listen() error behavior is different in Express 4 vs. 5, if port is occupied` | [issue](https://github.com/expressjs/express/issues/6191) | rare | EXPLAIN | work on |
+| 105 | A misspelled package name, which could install a look-alike (typosquatting) | `No matching distribution found for reqeusts` | [issue](https://github.com/pypa/pip/issues/10421) | rare | EXPLAIN | work on |
+
 ## Counts
 
 | | FIX | EXPLAIN | CAN'T SEE |
 |---|---|---|---|
-| work on (70) | 26 | 41 | 3 |
+| work on (75) | 26 | 46 | 3 |
 | held back (30) | 12 | 16 | 2 |
 
-Verified: 91 of 100. Unverified: 9.
+Verified: 96 of 105. Unverified: 9.

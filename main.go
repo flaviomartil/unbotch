@@ -4,19 +4,25 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
 
 	"github.com/pritam-ago/unbotch/internal/checks"
+	"github.com/pritam-ago/unbotch/internal/doctor"
+	"github.com/pritam-ago/unbotch/internal/explain"
+	"github.com/pritam-ago/unbotch/internal/learn"
 	"github.com/pritam-ago/unbotch/internal/plan"
 	"github.com/pritam-ago/unbotch/internal/run"
+	"github.com/pritam-ago/unbotch/internal/services"
+	"github.com/pritam-ago/unbotch/internal/setup"
 	"github.com/pritam-ago/unbotch/internal/term"
 	"github.com/pritam-ago/unbotch/internal/up"
 )
 
-const version = "0.6.0"
+const version = "0.9.0"
 
 const usage = `unbotch - run it, find out why it failed, fix the setup, run it again
 
@@ -25,14 +31,27 @@ const usage = `unbotch - run it, find out why it failed, fix the setup, run it a
   unbotch npm run dev         run any command
   unbotch PORT=3000 go run .  bash-style variables work on Windows too
   unbotch port 8080           explain what is blocking a port
+  unbotch doctor              check this machine, no project needed: runtimes, PATH,
+                              Docker and busy ports (--json for scripts)
+  unbotch explain "error..."  say what an error means, with no program to run;
+                              or pipe a log in: npm start 2>&1 | unbotch explain
+  unbotch setup [folder]      (experimental) install what this project needs and this machine lacks,
+                              through winget, scoop, brew, apt or dnf, after asking
+                              (a folder of repos works too; --dry-run only shows)
+  unbotch services            list the containers unbotch up made; logs, stop, start
   unbotch plan [folder]       show how to run this project, worked out from its files
   unbotch init [folder]       write that as RUN.md (never over an existing one)
   unbotch report app.py       run it once, fix nothing, and write unbotch-report.md
                               to share (secrets removed, never sent anywhere)
+  unbotch report --github bash -c "npm ci && npm test"
+                              in GitHub Actions: write why it failed to the job
+                              summary and mark the line that broke
 
 Options (put them first):
-  -y    apply safe fixes without asking (riskier ones still ask)
+  -y    apply fixes that change only this run (installs and others still ask)
   -n    only diagnose, never change anything
+  --learn  beginner mode: a plain line for each new word, like PATH,
+        port or lockfile (or set UNBOTCH_LEARN=1)
   -h    help        -v  version
 `
 
@@ -45,6 +64,8 @@ func main() {
 			o.Yes = true
 		case "-n", "--dry-run":
 			o.Dry = true
+		case "--learn":
+			learn.On = true
 		case "-v", "--version":
 			if term.StyledOut() {
 				fmt.Print(term.Caddy(term.Theme))
@@ -87,6 +108,18 @@ func main() {
 		}
 		os.Exit(1)
 	}
+	if len(args) > 0 && args[0] == "doctor" {
+		os.Exit(doctor.Command(args[1:]))
+	}
+	if len(args) > 0 && args[0] == "explain" {
+		os.Exit(explain.Command(args[1:]))
+	}
+	if len(args) > 0 && args[0] == "setup" {
+		os.Exit(setup.Command(args[1:], setup.Options{Yes: o.Yes, Dry: o.Dry}))
+	}
+	if len(args) > 0 && args[0] == "services" {
+		os.Exit(services.ServicesCommand(args[1:]))
+	}
 	if len(args) > 0 && args[0] == "up" {
 		os.Exit(up.UpCommand(args[1:], o))
 	}
@@ -94,16 +127,39 @@ func main() {
 		os.Exit(plan.PlanCommand(args[0], args[1:]))
 	}
 	if len(args) > 0 && args[0] == "report" {
-		t, err := run.Resolve(args[1:])
+		var ro run.ReportOptions
+		args = args[1:]
+		for len(args) > 0 && strings.HasPrefix(args[0], "--") {
+			switch {
+			case args[0] == "--github":
+				ro.GitHub = true
+			case args[0] == "--out" && len(args) > 1:
+				ro.Out = args[1]
+				args = args[1:]
+			case strings.HasPrefix(args[0], "--out="):
+				ro.Out = strings.TrimPrefix(args[0], "--out=")
+			default:
+				fmt.Fprintf(os.Stderr, "unknown report option %s\n\n%s", args[0], usage)
+				os.Exit(2)
+			}
+			args = args[1:]
+		}
+		t, err := run.Resolve(args)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, term.Red("unbotch: ")+err.Error())
 			os.Exit(2)
 		}
-		code := run.Report(t, version)
+		code := run.Report(t, version, ro)
 		t.Cleanup()
 		os.Exit(code)
 	}
 	t, err := run.Resolve(args)
+	if errors.Is(err, run.ErrNothingToRun) && len(os.Args) == 1 {
+		// A bare unbotch in a folder with nothing to run is asking what unbotch is, not a
+		// mistake: show the help and exit 0. A wrong command or option still exits 2.
+		fmt.Print("There's nothing in this folder I know how to run, so here's how to use me.\n\n" + usage)
+		return
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, term.Red("unbotch: ")+err.Error())
 		os.Exit(2)

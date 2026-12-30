@@ -1,0 +1,44 @@
+name: A new language or framework
+description: Support for a language, framework, package manager or service unbotch doesn't know yet.
+labels: ["new language"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [docs/adding-a-language.md](https://github.com/pritam-ago/unbotch/blob/main/docs/adding-a-language.md)
+        lists every piece a language needs, and the README's coverage table shows what's there today.
+        A language usually lands in small pull requests, one piece at a time, under one tracking issue.
+  - type: input
+    id: what
+    attributes:
+      label: Language or framework
+      description: For example "Laravel (PHP, Composer)" or "Rails (Ruby, Bundler)".
+    validations:
+      required: true
+  - type: textarea
+    id: run
+    attributes:
+      label: How a project is run
+      description: The files that show it's this kind of project, and the commands to install, set up (migrations and the like), run and test it. Link a typical public project if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: errors
+    attributes:
+      label: Five errors people hit
+      description: The setup and run errors a newcomer hits most, with their real error text.
+    validations:
+      required: true
+  - type: textarea
+    id: who
+    attributes:
+      label: Who uses it
+      description: Who would this help? Any sign of how many people hit these errors (issue counts, questions) helps decide the order.
+  - type: dropdown
+    id: help
+    attributes:
+      label: Would you like to build part of it?
+      options:
+        - "Yes"
+        - "Maybe, with some help"
+        - "No"

@@ -66,7 +66,7 @@ func RelSlash(dir, p string) string {
 // createEnvFix offers to create a .env from its sample. It never overwrites one, and never
 // shows a value: they're the sample's, to be filled in.
 func createEnvFix(dir string, s envSample) checks.Fix {
-	return checks.Fix{Desc: fmt.Sprintf("create %s from %s (then fill in the real values)", RelSlash(dir, s.Target), RelSlash(dir, s.Sample)),
+	return checks.Fix{Desc: fmt.Sprintf("create %s from %s (then fill in the real values)", RelSlash(dir, s.Target), RelSlash(dir, s.Sample)), Does: "writes a new file in this project",
 		Apply: func() error { return CopyNew(s.Sample, s.Target) }}
 }
 

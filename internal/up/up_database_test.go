@@ -27,7 +27,7 @@ func TestUpRunningButDatabaseNotConnected(t *testing.T) {
 			runmd := "# x\n\n## api\n- folder: .\n- run: node server.js\n- port: " + strconv.Itoa(p) + "\n"
 			dir := testkit.Setup(t, map[string]string{"RUN.md": runmd, "package.json": `{"name":"x"}`, "server.js": js})
 			t.Setenv("UNBOTCH_CONFIG_DIR", t.TempDir())
-			if err := plan.Trust(dir, plan.PlanHash(runmd)); err != nil {
+			if err := plan.Trust(dir, plan.TrustHash(dir, runmd)); err != nil {
 				t.Fatal(err)
 			}
 			up, out := upkit.StartUpUntil(t, dir, testkit.NewGroup(), "api        ready")

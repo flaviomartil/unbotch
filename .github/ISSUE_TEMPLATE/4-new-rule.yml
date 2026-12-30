@@ -1,0 +1,65 @@
+name: A new rule
+description: An error unbotch should recognise, that you'd like to write a rule for (or see one written).
+labels: ["area:rules"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A rule turns one kind of error into a one-line cause and, when it's safe, a fix.
+        [CONTRIBUTING](https://github.com/pritam-ago/unbotch/blob/main/CONTRIBUTING.md) walks through writing one.
+        If unbotch already ran and missed the error, the "It missed an error" form is quicker.
+  - type: dropdown
+    id: lang
+    attributes:
+      label: Language
+      options:
+        - Python
+        - JavaScript or TypeScript (Node, Bun, Deno)
+        - Go
+        - Java or Kotlin
+        - Rust
+        - C or C++
+        - Any language (ports, .env, databases, Docker, the OS)
+        - Another language
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: The error text
+      description: Copied from a real run, not from memory. Take out names, paths and anything secret.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where it came from
+      description: Tool and version, and the OS. For example "pip 24.2, Python 3.12, Ubuntu 24.04".
+    validations:
+      required: true
+  - type: textarea
+    id: cause
+    attributes:
+      label: The cause
+      description: Why it happens, and how you know.
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: What unbotch could check
+      description: What on the machine would confirm the cause before unbotch says it? A file, a port, an installed version, an environment variable.
+  - type: textarea
+    id: fix
+    attributes:
+      label: Fix or explain
+      description: Is there a small, safe fix for one run (an environment variable, a flag), or should it only explain? unbotch never edits source code.
+  - type: dropdown
+    id: help
+    attributes:
+      label: Would you like to write it?
+      options:
+        - "Yes"
+        - "Maybe, with some help"
+        - "No"

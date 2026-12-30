@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starters · unbotch</title>
+<meta name="description" content="unbotch on projects just made with a starter command (Vite, Next.js, Angular, Flask, Spring Boot and more), run the way a beginner would, before and after.">
+<link rel="canonical" href="https://pritam-ago.github.io/unbotch/starters/">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#e7e4df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171513" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Starters · unbotch">
+<meta property="og:description" content="unbotch on projects just made with a starter command (Vite, Next.js, Angular, Flask, Spring Boot and more), run the way a beginner would, before and after.">
+<meta property="og:url" content="https://pritam-ago.github.io/unbotch/starters/">
+<meta property="og:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<link rel="preload" href="../fonts/schibsted-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css?v=13">
+</head>
+<body>
+<header class="w top">
+  <a class="logo" href="../">unbotch</a>
+  <nav aria-label="Links"><button type="button" class="find" data-find hidden><span>Search<i> docs and errors</i></span><kbd>/</kbd></button><a href="../errors/">Errors</a><a href="../docs/">Docs</a><a href="../releases/">Releases</a><a href="https://github.com/pritam-ago/unbotch" target="_blank" rel="noopener">GitHub</a></nav>
+</header>
+<main>
+<article class="doc w has-side">
+  <header class="doc-h">
+    <p class="kicker"><a href="../">unbotch</a> · from <a href="https://github.com/pritam-ago/unbotch/blob/main/docs/scores/starters.md" target="_blank" rel="noopener">docs/scores/starters.md</a></p>
+    <h1>Starters</h1>
+  </header>
+  <div class="doc-b">
+<p>Projects made with each framework&#x27;s own starter command (or, for Express, Flask, FastAPI and a Python script, the code on their first tutorial page), then run with a plain <code>unbotch -y</code> in a real terminal, answering yes, with nothing installed first. <strong>Runs</strong> means the port the starter uses answers within 4 minutes; for a script, that it ends with 0.</p>
+<p>This set is <em>seen</em>: the fixes in #134 and #135 were made for it, so its &quot;after&quot; flatters unbotch. Its use from now on is as a check that starters keep working as they change: run the <code>starters</code> workflow (Actions, manual), which makes them fresh with <code>ci/starters.sh</code>, and add its table below with the date.</p>
+<h2 id="2026-12-29-linux-node-2224-python-313-go-127-java-21">2026-12-29, Linux, Node 22.24, Python 3.13, Go 1.27, Java 21</h2>
+<p>Before is v0.7.0 plus main at #132; after is #134 and #135.</p>
+<div class="tbl"><table><thead><tr><th>Starter</th><th>Made with</th><th>Plan right? before / after</th><th>Runs? before / after</th></tr></thead><tbody><tr><td>Vite react, react-ts, vue, svelte, vanilla (5)</td><td><code>npm create vite@latest -- --template X</code></td><td>yes / yes</td><td>no: &quot;vite isn&#x27;t installed&quot;, explained only / yes</td></tr><tr><td>Create React App</td><td><code>npx create-react-app</code> (node_modules taken out)</td><td>yes / yes</td><td>no, same / yes</td></tr><tr><td>Angular 22</td><td><code>ng new --defaults --skip-install</code></td><td>yes / yes</td><td>no, same / yes</td></tr><tr><td>Next.js 16</td><td><code>create-next-app --yes --skip-install</code></td><td>yes / yes</td><td>no, same / yes</td></tr><tr><td>Nuxt 4</td><td><code>nuxi init --template minimal --no-install</code></td><td>yes / yes</td><td>no, same / yes</td></tr><tr><td>SvelteKit</td><td><code>sv create --template minimal --no-install</code></td><td>yes / yes</td><td>no, same / yes</td></tr><tr><td>Astro 7 (minimal, hand-copied: its template download is blocked here)</td><td></td><td>no port / yes (4321)</td><td>no, same / yes</td></tr><tr><td>React Router 8</td><td><code>create-react-router --no-install</code></td><td>extra build step / yes</td><td>no, same / yes</td></tr><tr><td>Plain HTML + JS</td><td>by hand</td><td>nothing / &quot;open index.html&quot;</td><td>&quot;I can&#x27;t tell how to run this folder&quot; / says how to open or serve it</td></tr><tr><td>Express hello world (no start script)</td><td>its docs</td><td>nothing found / yes (<code>node index.js</code>, 3000)</td><td>yes / yes</td></tr><tr><td>Flask quickstart (no <code>app.run</code>)</td><td>its docs</td><td>yes / yes</td><td>no: <code>python app.py</code> ended at once, and unbotch said &quot;Working&quot; / yes</td></tr><tr><td>Flask with <code>app.run()</code></td><td>its docs</td><td>yes / yes</td><td>yes / yes</td></tr><tr><td>FastAPI first steps</td><td>its docs</td><td>yes / yes</td><td>no, as Flask / yes</td></tr><tr><td>Django</td><td><code>django-admin startproject</code></td><td>no install step (nothing lists Django) / same</td><td>yes, after asking to pip install django / same</td></tr><tr><td>Python script + requirements.txt, no <code>__main__</code></td><td>by hand</td><td>nothing found / yes</td><td>yes / yes</td></tr><tr><td>Go hello world, Go web server</td><td><code>go mod init</code></td><td>yes / yes</td><td>yes / yes</td></tr><tr><td>Spring Boot, Maven</td><td>Initializr&#x27;s files, by hand (start.spring.io is blocked here)</td><td>yes / yes</td><td>yes / yes</td></tr><tr><td>Spring Boot, Gradle</td><td>as Maven</td><td>yes / yes</td><td>no: <code>gradle run</code>, &quot;I don&#x27;t recognise this error&quot; / no: it starts with bootRun, and explains that build.gradle&#x27;s toolchain asks for Java 17, which isn&#x27;t installed</td></tr></tbody></table></div>
+<p><strong>Score:</strong> before, 7 of 23 ran and 2 more were said to work but didn&#x27;t. After, 21 of 23 run, the web page gets how to open it, and Spring Boot with Gradle is explained (it needs Java 17). Plans: 18 of 23 right before, 22 of 23 after (Django has no file that lists Django).</p>
+<p><code>unbotch up</code> was also tried on Angular, Next.js and Express after: all three run (Angular&#x27;s test step passed first).</p>
+<h2 id="beginners-mistakes-on-these-starters">Beginners&#x27; mistakes, on these starters</h2>
+<div class="tbl"><table><thead><tr><th>Mistake</th><th>Before</th><th>After</th></tr></thead><tbody><tr><td>Packages not installed yet (every Node starter)</td><td>explained only, on Linux and macOS</td><td>installs them (it already did on Windows)</td></tr><tr><td>Node too old (Node 18, Vite 8)</td><td>repeated the crash: <code>... does not provide an export named &#x27;styleText&#x27;</code></td><td>&quot;this Node is too old for vite: it needs Node ^20.19.0 \</td><td>\</td><td>&gt;=22.12.0&quot;, and the version to install</td></tr><tr><td>No .env (.env.example has the key)</td><td>offers to create .env, then says which value to fill in</td><td>same (with --learn, a line on what an environment variable is)</td></tr><tr><td>Port taken, Express 5 hello world</td><td>nothing: Express 5 prints &quot;listening&quot; and quits</td><td>names the program holding the port its code uses</td></tr><tr><td>Package name typo in package.json (<code>expresss</code>)</td><td>offered <code>npm add express</code>, which failed on the typo</td><td>names the typo and the line to fix</td></tr><tr><td>Package name typo in requirements.txt (<code>flsk</code>)</td><td>offers to pip install flask (asks), which works</td><td>same: the typo in requirements.txt isn&#x27;t named</td></tr><tr><td>Import typo (<code>import reqeusts</code>)</td><td>offers to pip install reqeusts (asks), which fails</td><td>same</td></tr><tr><td>Packages in .venv, run with the system Python</td><td>runs with .venv, fixed</td><td>same (with --learn, a line on what a virtual environment is)</td></tr><tr><td>Run from the folder above the project</td><td>&quot;I can&#x27;t tell how to run this folder&quot;; with <code>npm run dev</code>, &quot;change the path in your code&quot;</td><td>&quot;frontend/ has a project: cd frontend&quot;</td></tr><tr><td>Command typo (<code>nmp</code>, <code>pyhton</code>)</td><td>&quot;isn&#x27;t installed, or isn&#x27;t on your PATH&quot;</td><td>&quot;npm is installed: a typo?&quot;, with a fix to run it</td></tr><tr><td>Windows PATH problems</td><td>not tried: these runs were on Linux</td><td></td></tr></tbody></table></div>
+  </div>
+  <aside class="doc-side" aria-label="More docs"><span class="lab">more docs</span><a href="../problems/">The 100 problems</a><a href="../projects/">The 30 projects</a><a href="../docs/">Reference</a><a href="../how-it-works/">How unbotch works</a><a href="../adding-a-language/">Adding a language</a><a href="../install/">Steps for each system</a><a href="../limits/">What it can&#x27;t do yet</a><a href="../errors/">The errors it knows</a><a href="../releases/">Release notes</a></aside>
+</article>
+</main>
+<footer class="foot">
+  <div class="w">
+    <span>MIT licence · v0.9.0</span>
+    <span>Made by <a href="https://www.vikaspritam.dev" rel="author">Vikas Pritam (coldpacket)</a></span>
+    <a href="../#install">Install unbotch</a>
+    <a href="https://github.com/pritam-ago/unbotch/issues" target="_blank" rel="noopener">Report a missed error</a>
+    <a href="../problems/">How it was scored</a>
+    <a href="../releases/">Release notes</a>
+    <a href="https://github.com/pritam-ago/unbotch" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</footer>
+<script src="../site.js?v=1" data-up="../"></script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Errors unbotch knows: causes and fixes</title>
+<meta name="description" content="84 common setup errors from Node, Go, Docker and databases, with the cause, the fix by hand, and what unbotch does.">
+<link rel="canonical" href="https://pritam-ago.github.io/unbotch/errors/">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#e7e4df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171513" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Errors unbotch knows: causes and fixes">
+<meta property="og:description" content="84 common setup errors from Node, Go, Docker and databases, with the cause, the fix by hand, and what unbotch does.">
+<meta property="og:url" content="https://pritam-ago.github.io/unbotch/errors/">
+<meta property="og:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://pritam-ago.github.io/unbotch/og-2026-12-29.png">
+<link rel="preload" href="../fonts/schibsted-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css?v=13">
+</head>
+<body>
+<header class="w top">
+  <a class="logo" href="../">unbotch</a>
+  <nav aria-label="Links"><button type="button" class="find" data-find hidden><span>Search<i> docs and errors</i></span><kbd>/</kbd></button><a href="../errors/">Errors</a><a href="../docs/">Docs</a><a href="../releases/">Releases</a><a href="https://github.com/pritam-ago/unbotch" target="_blank" rel="noopener">GitHub</a></nav>
+</header>
+<main>
+<section class="ehero solo w">
+  <div>
+    <p class="kicker"><a href="../">unbotch</a> · errors</p>
+    <h1>84 errors unbotch knows. <span>Each with its fix.</span></h1>
+    <p class="lede">Setup errors from Node, Go, Python, Docker and databases. Each page has the cause, the fix by hand, and what unbotch does. Only errors it fixed or explained when tested are listed.</p>
+    <nav class="etoc" aria-label="Kinds"><a href="#packages">Packages <span>16</span></a><a href="#databases">Databases <span>15</span></a><a href="#versions">Versions <span>10</span></a><a href="#ports">Ports <span>7</span></a><a href="#docker">Docker <span>7</span></a><a href="#network">Network <span>6</span></a><a href="#starters-and-beginners">Starters and beginners <span>5</span></a><a href="#env">.env <span>4</span></a><a href="#permissions">Permissions <span>4</span></a><a href="#monorepos">Monorepos <span>4</span></a><a href="#next-js">Next.js <span>3</span></a><a href="#typescript">TypeScript <span>2</span></a><a href="#windows">Windows <span>1</span></a></nav>
+  </div>
+</section>
+<section class="w">
+  <figure class="panel idx">
+<!-- errors-chart:start -->
+    <figcaption><b>The errors it knows, by kind</b><span><i class="key k1"></i>caused for real in the test <i class="key k2"></i>its real error text replayed</span></figcaption>
+    <table class="chart kinds">
+      <tr><th scope="row">Packages<small>fixes 3, explains 13</small></th><td><div class="bar two" title="6 caused for real, 10 replayed"><i style="width:37.5%"></i><u style="width:62.5%"></u></div></td><td class="v"><b>16</b></td></tr>
+      <tr><th scope="row">Databases<small>explains 15</small></th><td><div class="bar two" title="4 caused for real, 11 replayed"><i style="width:25.0%"></i><u style="width:68.8%"></u></div></td><td class="v"><b>15</b></td></tr>
+      <tr><th scope="row">Versions<small>fixes 3, explains 7</small></th><td><div class="bar two" title="8 caused for real, 2 replayed"><i style="width:50.0%"></i><u style="width:12.5%"></u></div></td><td class="v"><b>10</b></td></tr>
+      <tr><th scope="row">Ports<small>fixes 2, explains 5</small></th><td><div class="bar two" title="3 caused for real, 4 replayed"><i style="width:18.8%"></i><u style="width:25.0%"></u></div></td><td class="v"><b>7</b></td></tr>
+      <tr><th scope="row">Docker<small>explains 7</small></th><td><div class="bar two" title="0 caused for real, 7 replayed"><i style="width:0.0%"></i><u style="width:43.8%"></u></div></td><td class="v"><b>7</b></td></tr>
+      <tr><th scope="row">Network<small>explains 6</small></th><td><div class="bar two" title="3 caused for real, 3 replayed"><i style="width:18.8%"></i><u style="width:18.8%"></u></div></td><td class="v"><b>6</b></td></tr>
+      <tr><th scope="row">Starters and beginners<small>explains 5</small></th><td><div class="bar two" title="1 caused for real, 4 replayed"><i style="width:6.2%"></i><u style="width:25.0%"></u></div></td><td class="v"><b>5</b></td></tr>
+      <tr><th scope="row">.env<small>fixes 2, explains 2</small></th><td><div class="bar two" title="4 caused for real, 0 replayed"><i style="width:25.0%"></i><u style="width:0.0%"></u></div></td><td class="v"><b>4</b></td></tr>
+      <tr><th scope="row">Permissions<small>explains 4</small></th><td><div class="bar two" title="0 caused for real, 4 replayed"><i style="width:0.0%"></i><u style="width:25.0%"></u></div></td><td class="v"><b>4</b></td></tr>
+      <tr><th scope="row">Monorepos<small>fixes 1, explains 3</small></th><td><div class="bar two" title="2 caused for real, 2 replayed"><i style="width:12.5%"></i><u style="width:12.5%"></u></div></td><td class="v"><b>4</b></td></tr>
+      <tr><th scope="row">Next.js<small>explains 3</small></th><td><div class="bar two" title="0 caused for real, 3 replayed"><i style="width:0.0%"></i><u style="width:18.8%"></u></div></td><td class="v"><b>3</b></td></tr>
+      <tr><th scope="row">TypeScript<small>explains 2</small></th><td><div class="bar two" title="0 caused for real, 2 replayed"><i style="width:0.0%"></i><u style="width:12.5%"></u></div></td><td class="v"><b>2</b></td></tr>
+      <tr><th scope="row">Windows<small>explains 1</small></th><td><div class="bar two" title="1 caused for real, 0 replayed"><i style="width:6.2%"></i><u style="width:0.0%"></u></div></td><td class="v"><b>1</b></td></tr>
+    </table>
+    <p class="fine">From the break test: 32 caused for real and 52 replayed. It fixes 11 and explains 73, each with the cause and the fix by hand.</p>
+<!-- errors-chart:end -->
+  </figure>
+</section>
+<section class="w elist">
+  <h2 id="packages">Packages <span>16</span></h2>
+  <ul class="egrid">
+    <li><a href="error-cannot-find-module/"><code>Error: Cannot find module</code><span>fixes · caused for real</span></a></li>
+    <li><a href="npm-err-code-eresolve/"><code>npm ERR! code ERESOLVE</code><span>explains · text replayed</span></a></li>
+    <li><a href="npm-err-code-enoent/"><code>npm ERR! code ENOENT</code><span>explains · caused for real</span></a></li>
+    <li><a href="npm-err-missing-script-start/"><code>npm ERR! missing script: start</code><span>explains · caused for real</span></a></li>
+    <li><a href="npm-err-code-etarget-no-matching-version/"><code>npm ERR! code ETARGET</code><span>explains · text replayed</span></a></li>
+    <li><a href="npm-err-404-not-found/"><code>npm ERR! 404 Not Found - GET</code><span>explains · text replayed</span></a></li>
+    <li><a href="err-pnpm-peer-dep-issues-unmet-peer-dependencies/"><code>ERR_PNPM_PEER_DEP_ISSUES</code><span>explains · text replayed</span></a></li>
+    <li><a href="sh-next-not-found/"><code>sh: 1: next: not found</code><span>fixes · caused for real</span></a></li>
+    <li><a href="is-not-recognized-as-an-internal-or-external-command/"><code>&#x27;X&#x27; is not recognized as an internal or external command</code><span>explains · caused for real</span></a></li>
+    <li><a href="command-not-found-tsx/"><code>command not found: tsx</code><span>fixes · caused for real</span></a></li>
+    <li><a href="node-gyp-rebuild-gyp-err-build-error/"><code>node-gyp rebuild</code><span>explains · text replayed</span></a></li>
+    <li><a href="gyp-err-find-python/"><code>gyp ERR! find Python</code><span>explains · text replayed</span></a></li>
+    <li><a href="compiled-against-a-different-node-js-version-node-module-version/"><code>was compiled against a different Node.js version using NODE_MODULE_VERSION</code><span>explains · text replayed</span></a></li>
+    <li><a href="could-not-load-the-sharp-module/"><code>Could not load the &quot;sharp&quot; module</code><span>explains · text replayed</span></a></li>
+    <li><a href="cannot-find-module-rollup-rollup-linux-x64-gnu/"><code>Error: Cannot find module &#x27;@rollup/rollup-linux-x64-gnu&#x27;</code><span>explains · text replayed</span></a></li>
+    <li><a href="the-engine-node-is-incompatible-with-this-module/"><code>The engine &quot;node&quot; is incompatible with this module</code><span>explains · text replayed</span></a></li>
+  </ul>
+  <h2 id="databases">Databases <span>15</span></h2>
+  <ul class="egrid">
+    <li><a href="mongooseserverselectionerror-connect-econnrefused/"><code>MongooseServerSelectionError: connect ECONNREFUSED</code><span>explains · caused for real</span></a></li>
+    <li><a href="mongoservererror-bad-auth-authentication-failed/"><code>MongoServerError: bad auth : authentication failed</code><span>explains · text replayed</span></a></li>
+    <li><a href="mongoparseerror-invalid-scheme/"><code>MongoParseError: Invalid scheme</code><span>explains · text replayed</span></a></li>
+    <li><a href="querysrv-enotfound/"><code>querySrv ENOTFOUND</code><span>explains · text replayed</span></a></li>
+    <li><a href="mongoose-buffering-timed-out-after-10000ms/"><code>Operation &#x27;users.findOne()&#x27; buffering timed out after 10000ms</code><span>explains · caused for real</span></a></li>
+    <li><a href="could-not-connect-to-any-servers-in-your-mongodb-atlas-cluster/"><code>MongooseServerSelectionError: Could not connect to any servers in your MongoDB Atlas cluster</code><span>explains · text replayed</span></a></li>
+    <li><a href="postgresql-password-authentication-failed-for-user/"><code>password authentication failed for user</code><span>explains · text replayed</span></a></li>
+    <li><a href="connect-econnrefused-127-0-0-1-5432/"><code>connect ECONNREFUSED 127.0.0.1:5432</code><span>explains · caused for real</span></a></li>
+    <li><a href="prisma-p1001-cant-reach-database-server/"><code>P1001: Can&#x27;t reach database server</code><span>explains · text replayed</span></a></li>
+    <li><a href="prisma-p1000-authentication-failed-against-database-server/"><code>P1000: Authentication failed against database server</code><span>explains · text replayed</span></a></li>
+    <li><a href="the-table-does-not-exist-in-the-current-database/"><code>The table &#x27;main.X&#x27; does not exist in the current database</code><span>explains · text replayed</span></a></li>
+    <li><a href="mysql-er-access-denied-error/"><code>ER_ACCESS_DENIED_ERROR</code><span>explains · text replayed</span></a></li>
+    <li><a href="mysql-er-not-supported-auth-mode/"><code>ER_NOT_SUPPORTED_AUTH_MODE</code><span>explains · text replayed</span></a></li>
+    <li><a href="redis-connect-econnrefused-127-0-0-1-6379/"><code>Error: connect ECONNREFUSED 127.0.0.1:6379</code><span>explains · caused for real</span></a></li>
+    <li><a href="sqlstate-hy000-2002-connection-refused/"><code>SQLSTATE[HY000] [2002] Connection refused</code><span>explains · text replayed</span></a></li>
+  </ul>
+  <h2 id="versions">Versions <span>10</span></h2>
+  <ul class="egrid">
+    <li><a href="error-0308010c-digital-envelope-routines-unsupported/"><code>error:0308010C:digital envelope routines::unsupported</code><span>explains · text replayed</span></a></li>
+    <li><a href="err-require-esm-require-of-es-module/"><code>Error [ERR_REQUIRE_ESM]: require() of ES Module</code><span>explains · text replayed</span></a></li>
+    <li><a href="require-is-not-defined-in-es-module-scope/"><code>ReferenceError: require is not defined in ES module scope</code><span>explains · caused for real</span></a></li>
+    <li><a href="err-module-not-found-cannot-find-module/"><code>Error [ERR_MODULE_NOT_FOUND]: Cannot find module</code><span>explains · caused for real</span></a></li>
+    <li><a href="go-cannot-find-main-module/"><code>go: cannot find main module</code><span>explains · caused for real</span></a></li>
+    <li><a href="go-mod-file-not-found-in-current-directory-or-any-parent-directory/"><code>go.mod file not found in current directory or any parent directory</code><span>explains · caused for real</span></a></li>
+    <li><a href="missing-go-sum-entry-for-module-providing-package/"><code>missing go.sum entry for module providing package</code><span>fixes · caused for real</span></a></li>
+    <li><a href="package-is-not-in-goroot/"><code>is not in GOROOT</code><span>explains · caused for real</span></a></li>
+    <li><a href="go-inconsistent-vendoring/"><code>go: inconsistent vendoring</code><span>fixes · caused for real</span></a></li>
+    <li><a href="go-no-required-module-provides-package/"><code>no required module provides package</code><span>fixes · caused for real</span></a></li>
+  </ul>
+  <h2 id="ports">Ports <span>7</span></h2>
+  <ul class="egrid">
+    <li><a href="eaddrinuse-address-already-in-use/"><code>listen EADDRINUSE: address already in use</code><span>fixes · caused for real</span></a></li>
+    <li><a href="listen-eacces-permission-denied-0-0-0-0-80/"><code>Error: listen EACCES: permission denied</code><span>explains · text replayed</span></a></li>
+    <li><a href="something-is-already-running-on-port-3000/"><code>Something is already running on port 3000</code><span>explains · text replayed</span></a></li>
+    <li><a href="go-bind-address-already-in-use/"><code>bind: address already in use</code><span>fixes · caused for real</span></a></li>
+    <li><a href="only-one-usage-of-each-socket-address-is-normally-permitted/"><code>Only one usage of each socket address (protocol/network address/port) is normally permitted</code><span>explains · caused for real</span></a></li>
+    <li><a href="attempt-to-access-a-socket-in-a-way-forbidden-by-its-access-permissions/"><code>attempt was made to access a socket</code><span>explains · text replayed</span></a></li>
+    <li><a href="vite-port-5173-is-already-in-use/"><code>Error: Port 5173 is already in use</code><span>explains · text replayed</span></a></li>
+  </ul>
+  <h2 id="docker">Docker <span>7</span></h2>
+  <ul class="egrid">
+    <li><a href="cannot-connect-to-the-docker-daemon-is-the-docker-daemon-running/"><code>Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?</code><span>explains · text replayed</span></a></li>
+    <li><a href="open-pipe-dockerdesktoplinuxengine-the-system-cannot-find-the-file-specified/"><code>open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified</code><span>explains · text replayed</span></a></li>
+    <li><a href="docker-bind-failed-port-is-already-allocated/"><code>Bind for 0.0.0.0:5432 failed: port is already allocated</code><span>explains · text replayed</span></a></li>
+    <li><a href="docker-ports-are-not-available-exposing-port-tcp/"><code>ports are not available: exposing port TCP</code><span>explains · text replayed</span></a></li>
+    <li><a href="permission-denied-while-trying-to-connect-to-the-docker-daemon-socket/"><code>permission denied while trying to connect to the Docker daemon socket</code><span>explains · text replayed</span></a></li>
+    <li><a href="exec-docker-entrypoint-sh-no-such-file-or-directory/"><code>exec /usr/local/bin/docker-entrypoint.sh: no such file or directory</code><span>explains · text replayed</span></a></li>
+    <li><a href="docker-pull-access-denied/"><code>pull access denied for &lt;image&gt;, repository does not exist or may require &#x27;docker login&#x27;</code><span>explains · text replayed</span></a></li>
+  </ul>
+  <h2 id="network">Network <span>6</span></h2>
+  <ul class="egrid">
+    <li><a href="getaddrinfo-enotfound/"><code>getaddrinfo ENOTFOUND</code><span>explains · caused for real</span></a></li>
+    <li><a href="getaddrinfo-eai-again/"><code>getaddrinfo EAI_AGAIN</code><span>explains · text replayed</span></a></li>
+    <li><a href="unable-to-get-local-issuer-certificate/"><code>unable to get local issuer certificate</code><span>explains · text replayed</span></a></li>
+    <li><a href="self-signed-certificate-in-certificate-chain/"><code>self-signed certificate in certificate chain</code><span>explains · text replayed</span></a></li>
+    <li><a href="connect-econnrefused-1/"><code>connect ECONNREFUSED ::1:&lt;port&gt;</code><span>explains · caused for real</span></a></li>
+    <li><a href="go-dial-tcp-lookup-no-such-host/"><code>dial tcp: lookup &lt;host&gt;: no such host</code><span>explains · caused for real</span></a></li>
+  </ul>
+  <h2 id="starters-and-beginners">Starters and beginners <span>5</span></h2>
+  <ul class="egrid">
+    <li><a href="node-util-does-not-provide-an-export-named-styletext/"><code>SyntaxError: The requested module &#x27;node:util&#x27; does not provide an export named &#x27;styleText&#x27;</code><span>explains · text replayed</span></a></li>
+    <li><a href="gradle-task-run-not-found-in-root-project/"><code>Task &#x27;run&#x27; not found in root project</code><span>explains · text replayed</span></a></li>
+    <li><a href="gradle-cannot-find-a-java-installation-on-your-machine/"><code>Cannot find a Java installation on your machine</code><span>explains · text replayed</span></a></li>
+    <li><a href="express-5-listening-on-port-then-quits/"><code>Express 5 says &quot;listening on port 3000&quot;, then quits</code><span>explains · caused for real</span></a></li>
+    <li><a href="no-matching-distribution-found-misspelled-package/"><code>No matching distribution found for reqeusts</code><span>explains · text replayed</span></a></li>
+  </ul>
+  <h2 id="env">.env <span>4</span></h2>
+  <ul class="egrid">
+    <li><a href="mongooseerror-the-uri-parameter-to-openuri-must-be-a-string-got-undefined/"><code>MongooseError: The &#x27;uri&#x27; parameter to &#x27;openUri()&#x27; must be a string, got &quot;undefined&quot;</code><span>explains · caused for real</span></a></li>
+    <li><a href="secretorprivatekey-must-have-a-value/"><code>secretOrPrivateKey must have a value</code><span>fixes · caused for real</span></a></li>
+    <li><a href="environment-variable-not-found-database-url/"><code>Environment variable not found: DATABASE_URL</code><span>fixes · caused for real</span></a></li>
+    <li><a href="invalid-environment-variables/"><code>Invalid environment variables</code><span>explains · caused for real</span></a></li>
+  </ul>
+  <h2 id="permissions">Permissions <span>4</span></h2>
+  <ul class="egrid">
+    <li><a href="eacces-permission-denied-mkdir/"><code>EACCES: permission denied, mkdir</code><span>explains · text replayed</span></a></li>
+    <li><a href="eperm-operation-not-permitted-rename/"><code>EPERM: operation not permitted, rename</code><span>explains · text replayed</span></a></li>
+    <li><a href="cannot-be-loaded-because-running-scripts-is-disabled-on-this-system/"><code>cannot be loaded because running scripts is disabled on this system</code><span>explains · text replayed</span></a></li>
+    <li><a href="git-permission-denied-publickey/"><code>permission denied (publickey)</code><span>explains · text replayed</span></a></li>
+  </ul>
+  <h2 id="monorepos">Monorepos <span>4</span></h2>
+  <ul class="egrid">
+    <li><a href="pnpm-no-projects-matched-the-filters/"><code>No projects matched the filters</code><span>explains · text replayed</span></a></li>
+    <li><a href="monorepo-cannot-find-module-repo/"><code>Cannot find module &#x27;@repo/&lt;package&gt;&#x27;</code><span>explains · caused for real</span></a></li>
+    <li><a href="module-not-found-cant-resolve-path-alias/"><code>Module not found: Can&#x27;t resolve &#x27;@</code><span>explains · text replayed</span></a></li>
+    <li><a href="turbo-command-not-found/"><code>turbo: command not found</code><span>fixes · caused for real</span></a></li>
+  </ul>
+  <h2 id="next-js">Next.js <span>3</span></h2>
+  <ul class="egrid">
+    <li><a href="module-not-found-cant-resolve-fs/"><code>Module not found: Can&#x27;t resolve &#x27;fs&#x27;</code><span>explains · text replayed</span></a></li>
+    <li><a href="next-image-invalid-src-prop-hostname-is-not-configured/"><code>Error: Invalid src prop</code><span>explains · text replayed</span></a></li>
+    <li><a href="could-not-find-a-production-build/"><code>Could not find a production build in the</code><span>explains · text replayed</span></a></li>
+  </ul>
+  <h2 id="typescript">TypeScript <span>2</span></h2>
+  <ul class="egrid">
+    <li><a href="typescript-error-ts2307-cannot-find-module/"><code>error TS2307: Cannot find module</code><span>explains · text replayed</span></a></li>
+    <li><a href="typescript-error-ts2688-cannot-find-type-definition-file-for/"><code>error TS2688: Cannot find type definition file for</code><span>explains · text replayed</span></a></li>
+  </ul>
+  <h2 id="windows">Windows <span>1</span></h2>
+  <ul class="egrid">
+    <li><a href="node-env-is-not-recognized-as-an-internal-or-external-command/"><code>&#x27;NODE_ENV&#x27; is not recognized as an internal or external command</code><span>explains · caused for real</span></a></li>
+  </ul>
+</section>
+</main>
+<footer class="foot">
+  <div class="w">
+    <span>MIT licence · v0.9.0</span>
+    <span>Made by <a href="https://www.vikaspritam.dev" rel="author">Vikas Pritam (coldpacket)</a></span>
+    <a href="../#install">Install unbotch</a>
+    <a href="https://github.com/pritam-ago/unbotch/issues" target="_blank" rel="noopener">Report a missed error</a>
+    <a href="../problems/">How it was scored</a>
+    <a href="../releases/">Release notes</a>
+    <a href="https://github.com/pritam-ago/unbotch" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</footer>
+<script src="../site.js?v=1" data-up="../"></script>
+</body>
+</html>

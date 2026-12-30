@@ -10,7 +10,8 @@ import (
 )
 
 var jvmServices = []struct{ dep, svc string }{{"postgresql", "postgres"}, {"mysql", "mysql"}, {"mongodb", "mongodb"},
-	{"redis", "redis"}, {"jedis", "redis"}, {"lettuce", "redis"}, {"amqp", "rabbitmq"}, {"kafka", "kafka"}}
+	{"redis", "redis"}, {"jedis", "redis"}, {"lettuce", "redis"}, {"amqp", "rabbitmq"}, {"kafka", "kafka"},
+	{"elasticsearch", "elasticsearch"}, {"mssql-jdbc", "sqlserver"}, {"cassandra", "cassandra"}, {"neo4j", "neo4j"}, {"mqtt", "mqtt"}, {"temporal-sdk", "temporal"}}
 
 func scanJava(root, dir string) ([]*Part, bool) {
 	pom, gradle := readIn(root, dir, "pom.xml"), readIn(root, dir, "build.gradle")+readIn(root, dir, "build.gradle.kts")
@@ -28,8 +29,18 @@ func scanJava(root, dir string) ([]*Part, bool) {
 		}
 	} else if ExistsIn(root, dir, "mvnw") {
 		tool = "./mvnw"
+	} else if up := wrapperAbove(root, dir, "mvnw"); up != "" {
+		tool = up
+	}
+	if tool == "gradle" {
+		if up := wrapperAbove(root, dir, "gradlew"); up != "" {
+			tool = up
+		}
 	}
 	all := pom + gradle
+	if pom == "" && regexp.MustCompile(`java-(?:library|platform)`).MatchString(gradle) && !bootPlugin(gradle) && !gradleApp.MatchString(gradle) {
+		return nil, true
+	}
 	p := &Part{Name: partName(dir, filepath.Base(root)), Folder: dir, Build: tool + build, Test: tool + " test"}
 	p.guess("build", file)
 	p.guess("test", file)
@@ -46,16 +57,19 @@ func scanJava(root, dir string) ([]*Part, bool) {
 		if m := checks.Find(`(?m)^server\.port\s*=\s*(\d+)`, readIn(root, dir, filepath.Join(res, "application.properties"))); m != nil {
 			p.Port = checks.Atoi(m[1])
 			p.guess("port", "application.properties")
-		} else if m := checks.Find(`(?m)^server:\s*\n(?:\s+.*\n)*?\s+port:\s*(\d+)`, readIn(root, dir, filepath.Join(res, "application.yml"))); m != nil {
-			p.Port = checks.Atoi(m[1])
-			p.guess("port", "application.yml")
 		}
-		for _, f := range []string{"application.properties", "application.yml"} {
+		for _, f := range []string{"application.yml", "application.yaml"} {
+			if m := checks.Find(`(?m)^server:\s*\n(?:\s+.*\n)*?\s+port:\s*(\d+)`, readIn(root, dir, filepath.Join(res, f))); m != nil {
+				p.Port = checks.Atoi(m[1])
+				p.guess("port", f)
+			}
+		}
+		for _, f := range []string{"application.properties", "application.yml", "application.yaml"} {
 			if m := checks.Find(`jdbc:(postgresql|mysql)://(?:localhost|127\.0\.0\.1)`, readIn(root, dir, filepath.Join(res, f))); m != nil {
 				p.needFrom(map[string]string{"postgresql": "postgres", "mysql": "mysql"}[m[1]], f)
 			}
 		}
-	case pom == "" && regexp.MustCompile(`\bapplication\b|mainClass`).MatchString(gradle):
+	case pom == "" && gradleApp.MatchString(gradle):
 		p.Run = tool + " run"
 		p.guess("run", "the application plugin in "+file)
 	case pom != "" && mainFile != "" && regexp.MustCompile(`<mainClass>|Main-Class`).MatchString(pom):
@@ -75,10 +89,37 @@ func scanJava(root, dir string) ([]*Part, bool) {
 			continue // it runs on an in-memory database; the others are optional profiles
 		}
 		if strings.Contains(strings.ToLower(all), s.dep) {
-			p.needFrom(s.svc, file+" depends on "+s.dep)
+			p.needPkg(s.svc, file+" depends on "+s.dep)
 		}
 	}
 	return []*Part{p}, false
+}
+
+// gradleApp is Gradle's application plugin, by name or its block.
+var gradleApp = regexp.MustCompile("(?m)['\"`]application['\"`]|^\\s*application\\s*(?:\\{|$)|mainClass")
+
+// bootPlugin says whether a build file applies Spring Boot's plugin, which gives it bootRun.
+func bootPlugin(gradle string) bool {
+	for _, l := range strings.Split(gradle, "\n") {
+		if (strings.Contains(l, "org.springframework.boot'") || strings.Contains(l, "org.springframework.boot\"") || strings.Contains(l, "plugins.spring.boot)")) && !strings.Contains(l, "apply false") {
+			return true
+		}
+	}
+	return false
+}
+
+// wrapperAbove finds mvnw or gradlew in a folder above a module: a project with modules keeps one
+// at its root. "" when there's none.
+func wrapperAbove(root, dir, name string) string {
+	up := ""
+	for d := dir; d != "." && d != "/" && d != ""; {
+		d = filepath.ToSlash(filepath.Dir(d))
+		up += "../"
+		if ExistsIn(root, d, name) {
+			return up + name
+		}
+	}
+	return ""
 }
 
 func scanRust(root, dir string) ([]*Part, bool) {
@@ -90,6 +131,15 @@ func scanRust(root, dir string) ([]*Part, bool) {
 		return nil, true
 	}
 	p := &Part{Name: partName(dir, filepath.Base(root)), Folder: dir, Build: "cargo build", Test: "cargo test", Run: "cargo run"}
+	if hasTauri(root, dir) {
+		up := filepath.ToSlash(filepath.Dir(dir))
+		if pkg := ReadJSONPkg(filepath.Join(root, up, "package.json")); dir != "." && pkg != nil && tauriCLI(pkg) {
+			return nil, false // the folder above runs it
+		}
+		p.Build, p.Test, p.Run = "", "", "cargo tauri dev"
+		p.guess("run", "tauri.conf.json, with no Tauri command in package.json")
+		return []*Part{p}, false
+	}
 	for _, k := range []string{"build", "test", "run"} {
 		p.guess(k, "Cargo.toml with a binary")
 	}
@@ -97,9 +147,35 @@ func scanRust(root, dir string) ([]*Part, bool) {
 		p.Port, p.role = checks.Atoi(m[1]), "backend"
 		p.guess("port", fmt.Sprintf("%s:%d", f, l))
 	}
+	if p.Port == 0 { // a clap argument: default_value = "8080" just above pub port: u16
+		if f, l, _ := GrepIn(root, dir, 3, []string{".rs"}, regexp.MustCompile(`^\s*(?:pub\s+)?port\s*:\s*u16`)); f != "" {
+			lines := strings.Split(readIn(root, ".", f), "\n")
+			for i := l - 1; i >= 0 && i > l-10; i-- {
+				if i < l-1 && regexp.MustCompile(`^\s*(?:pub\s+)?\w+\s*:\s*\S+,\s*$`).MatchString(lines[i]) {
+					break // the field before it
+				}
+				if m := checks.Find(`default_value(?:_t)?\s*=\s*"?(\d{2,5})`, lines[i]); m != nil {
+					p.Port, p.role = checks.Atoi(m[1]), "backend"
+					p.guess("port", fmt.Sprintf("%s:%d", f, i+1))
+					break
+				}
+			}
+		}
+	}
+	if p.Port == 0 && regexp.MustCompile(`(?m)^rocket\s*=`).MatchString(cargo) {
+		p.Port, p.role = 8000, "backend"
+		p.guess("port", "Rocket's default")
+	}
+	// A build script that stops without a feature can say which to turn on.
+	if m := checks.Find(`cargo (?:build|run) --features[ =]([\w,-]+)`, readIn(root, dir, "build.rs")); m != nil {
+		for _, c := range []*string{&p.Build, &p.Test, &p.Run} {
+			*c += " --features " + m[1]
+		}
+		p.guess("run", "Cargo.toml with a binary; build.rs asks for --features "+m[1])
+	}
 	for _, s := range []struct{ dep, svc string }{{"postgres", "postgres"}, {"mysql", "mysql"}, {"mongodb", "mongodb"}, {"redis", "redis"}} {
 		if strings.Contains(cargo, s.dep) {
-			p.needFrom(s.svc, "Cargo.toml mentions "+s.dep)
+			p.needPkg(s.svc, "Cargo.toml mentions "+s.dep)
 		}
 	}
 	return []*Part{p}, false

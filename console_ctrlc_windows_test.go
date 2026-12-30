@@ -35,7 +35,7 @@ func TestConsoleCtrlCBatchFiles(t *testing.T) {
 			})
 			cfg := t.TempDir()
 			t.Setenv("UNBOTCH_CONFIG_DIR", cfg)
-			if err := plan.Trust(dir, plan.PlanHash(runmd)); err != nil {
+			if err := plan.Trust(dir, plan.TrustHash(dir, runmd)); err != nil {
 				t.Fatal(err)
 			}
 			args := []string{c.tool, "run", "dev"}

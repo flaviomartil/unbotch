@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: pritam-ago.unbotch
+PackageVersion: 0.7.0
+InstallerType: zip
+NestedInstallerType: portable
+Commands:
+- unbotch
+ReleaseDate: 2026-12-29
+Installers:
+- Architecture: x64
+  NestedInstallerFiles:
+  - RelativeFilePath: unbotch-v0.7.0-windows-amd64\unbotch.exe
+    PortableCommandAlias: unbotch
+  InstallerUrl: https://github.com/pritam-ago/unbotch/releases/download/v0.7.0/unbotch-v0.7.0-windows-amd64.zip
+  InstallerSha256: B4C08603FBCC99FE382DE418DE96B9671AFF4AA1A1DADF9B14AA6C21D67F76C2
+- Architecture: arm64
+  NestedInstallerFiles:
+  - RelativeFilePath: unbotch-v0.7.0-windows-arm64\unbotch.exe
+    PortableCommandAlias: unbotch
+  InstallerUrl: https://github.com/pritam-ago/unbotch/releases/download/v0.7.0/unbotch-v0.7.0-windows-arm64.zip
+  InstallerSha256: 2E5228C4B997A187EF877F09F60B85427C8EFB040B32FBD0E7E609C347FB71A1
+ManifestType: installer
+ManifestVersion: 1.10.0

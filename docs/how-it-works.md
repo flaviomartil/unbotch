@@ -136,6 +136,12 @@ Go idea: **regular expressions**. Most rules use `checks.Find(pattern, text)`, w
 returns the parts in `(...)` groups, or `nil`. Patterns are written in backticks
 (`` `like this` ``), Go's raw strings, so backslashes don't need doubling.
 
+**crash.go** decides which part of the output the rules read first. A program can print a
+problem it copes with and then stop on another one. `ending` finds the crash Node, Python, Go,
+Java or Rust printed as the program died, and `findCause` asks the rules about that. What came
+before is only mentioned (`Earlier`). When there's no such crash, and another error follows the
+one a rule knows, the diagnosis is marked `Likely`.
+
 ## 6. rules/python.go, node.go and the rest: rules per language
 
 Each language has its own file: python.go, node.go, go.go, java.go, c.go and rust.go.

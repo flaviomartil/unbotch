@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/pritam-ago/unbotch/internal/checks"
+	"github.com/pritam-ago/unbotch/internal/plan"
 	"github.com/pritam-ago/unbotch/internal/rules"
 	"github.com/pritam-ago/unbotch/internal/term"
 )
@@ -55,7 +56,7 @@ func watch(t *rules.Target, pid int, buf *checks.Tail, done <-chan struct{}, w i
 					d.Print(0)
 					if len(d.Fixes) > 0 && !t.Tried[d.Fixes[0].Desc] {
 						live = d
-						if f := d.Fixes[0]; t.Yes && f.Safe {
+						if f := d.Fixes[0]; t.Yes && f.Auto() {
 							term.Say(term.Bold("\nStopping it to fix: ") + f.Desc)
 							checks.StopTree(pid)
 							return d, true
@@ -78,11 +79,37 @@ func watch(t *rules.Target, pid int, buf *checks.Tail, done <-chan struct{}, w i
 			running = true
 			t.SeenPorts = ports
 			fmt.Fprintln(w, term.Dim(fmt.Sprintf("running: http://localhost:%d", ports[0])))
+		} else if !said["port"] && time.Since(start) >= 8*time.Second {
+			// It holds no port, and the port its code uses belongs to another program: Express 5's
+			// app.listen passes the error to the callback, so its hello world prints "listening"
+			// on a port it never got.
+			said["port"] = true
+			if port := expectedPort(t); port > 0 {
+				if d := rules.BusyPort(t, port); d != nil {
+					d.Cause = fmt.Sprintf("it isn't listening: port %d, which it uses, is held by another program", port)
+					d.Live = true
+					d.Print(0)
+				}
+			}
 		} else if !quietSaid && seen == 0 && time.Since(start) >= slow {
 			quietSaid = true
 			fmt.Fprintln(w, term.Dim(fmt.Sprintf("still starting (%ds, no output yet)", int(slow.Seconds()))))
 		}
 	}
+}
+
+// expectedPort is the port the plan reads from the project for a program unbotch picked itself:
+// from its code, .env or the framework's default.
+func expectedPort(t *rules.Target) int {
+	if !t.Auto {
+		return 0
+	}
+	for _, p := range plan.ScanProject(".").Parts {
+		if p.Folder == "." {
+			return p.Port
+		}
+	}
+	return 0
 }
 
 // triggerWindows gives, for each line from from on that liveTrigger matches, that line with

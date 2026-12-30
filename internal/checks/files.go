@@ -91,8 +91,21 @@ func FindFile(base string) string {
 	return found
 }
 
+// FindFiles lists the files called base below this folder, at most depth folders down,
+// leaving out dependencies (node_modules, vendor, .venv...).
+func FindFiles(base string, depth int) []string {
+	var found []string
+	Walk(func(p string) bool {
+		if filepath.Base(p) == base && strings.Count(filepath.ToSlash(p), "/") <= depth {
+			found = append(found, p)
+		}
+		return len(found) < 10
+	})
+	return found
+}
+
 var srcExt = map[string]bool{".py": true, ".js": true, ".mjs": true, ".cjs": true, ".ts": true, ".jsx": true,
-	".tsx": true, ".go": true, ".java": true, ".c": true, ".cpp": true, ".cc": true, ".h": true, ".rs": true}
+	".tsx": true, ".go": true, ".java": true, ".c": true, ".cpp": true, ".cc": true, ".h": true, ".rs": true, ".rb": true, ".php": true}
 
 // Grep returns the first file:line in the project's source matching re.
 func Grep(re *regexp.Regexp) (string, int, []string) { return GrepLang(re, "") }

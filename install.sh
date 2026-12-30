@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/pritam-ago/unbotch/main/install.sh | sh
 #
 # It installs to ~/.local/bin. With --global (sh -s -- --global) it installs to /usr/local/bin,
-# asking for your password through sudo when that folder isn't writable. UNBOTCH_VERSION=v0.6.0
+# asking for your password through sudo when that folder isn't writable. UNBOTCH_VERSION=v0.9.0
 # picks a version; UNBOTCH_INSTALL_DIR picks the folder. On Windows, use Scoop (see the README).
 set -eu
 

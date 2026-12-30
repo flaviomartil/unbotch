@@ -51,3 +51,31 @@ func ProcTreeNames(root int) (map[int]bool, map[int]string) {
 	}
 	return descendants(root, parent, nil), names
 }
+
+// stillRunning tells whether any of pids is still running. A process that has ended but
+// that its parent hasn't waited for yet (a zombie) holds no ports, so it counts as ended.
+func stillRunning(pids map[int]bool) bool {
+	if runtime.GOOS == "linux" {
+		for pid := range pids {
+			b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+			s := string(b)
+			i := strings.LastIndexByte(s, ')')
+			if err == nil && i >= 0 && len(s) > i+2 && s[i+2] != 'Z' {
+				return true
+			}
+		}
+		return false
+	}
+	out, err := Quiet(5*time.Second, nil, "ps", "-A", "-o", "pid=,stat=")
+	if err != nil {
+		return false // without ps, the port alone has to tell
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if f := strings.Fields(l); len(f) >= 2 {
+			if pid, _ := strconv.Atoi(f[0]); pids[pid] && !strings.HasPrefix(f[1], "Z") {
+				return true
+			}
+		}
+	}
+	return false
+}

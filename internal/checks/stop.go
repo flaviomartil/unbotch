@@ -33,11 +33,13 @@ func cantStop(o *owner) string {
 
 // stopFix offers to stop o and everything it started. It isn't Safe, so it is always asked.
 func stopFix(port int, o *owner) Fix {
-	return Fix{Desc: fmt.Sprintf("stop %s (PID %d) and the programs it started", o.name, o.pid),
+	return Fix{Desc: fmt.Sprintf("stop %s (PID %d) and the programs it started", o.name, o.pid), Does: "ends another program on this computer",
 		Apply: func() error { return stopOwner(port, o) }}
 }
 
-// stopOwner checks that o still holds port, stops it and its children, and waits for the port.
+// stopOwner checks that o still holds port, stops it and its children, and waits for the port
+// and for every one of them to end: a child can hold other ports, and on macOS it can still
+// be running for a moment after its parent let go of the port.
 func stopOwner(port int, o *owner) error {
 	if now := portOwner(port); now == nil || now.pid != o.pid || ToolName(now.name) != ToolName(o.name) {
 		return fmt.Errorf("port %d's owner changed since I looked, so I stopped nothing", port)
@@ -62,10 +64,13 @@ func stopOwner(port int, o *owner) error {
 		if i == 30 && runtime.GOOS != "windows" {
 			signal(true) // it didn't stop within 3 seconds
 		}
-		if BindErr(port) == nil {
+		if BindErr(port) == nil && !stillRunning(pids) {
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+	if BindErr(port) == nil {
+		return nil // the port is free, which is what was asked; a child that outlived SIGKILL is ending
 	}
 	return fmt.Errorf("port %d is still busy after stopping PID %d", port, o.pid)
 }

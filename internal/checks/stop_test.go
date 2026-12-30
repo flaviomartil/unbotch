@@ -146,3 +146,13 @@ func TestPortCommandOffersStop(t *testing.T) {
 		t.Error("the holder was stopped")
 	}
 }
+
+// PID 4 is Windows itself, holding the port for its own web server: it can't be killed.
+func TestWindowsHoldsThePort(t *testing.T) {
+	d := &Diagnosis{}
+	describeOwner(d, 80, &owner{pid: 4, name: "System"}, nil)
+	got := strings.Join(append(d.Checks, d.Advice...), "\n")
+	if !strings.Contains(got, "iisreset /stop") || !strings.Contains(got, "administrator") || strings.Contains(got, "taskkill") || len(d.Fixes) > 0 {
+		t.Errorf("got:\n%s\nfixes: %+v", got, d.Fixes)
+	}
+}

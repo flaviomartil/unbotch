@@ -1,8 +1,10 @@
 package run
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -110,5 +112,121 @@ func TestReportCommand(t *testing.T) {
 	out, code, _ := testkit.RunIn(t, dir, "report", "app.py")
 	if b, _ := os.ReadFile(filepath.Join(dir, "unbotch-report.md")); string(b) != "my notes\n" || code != 2 {
 		t.Errorf("overwrote the user's file (exit %d):\n%s", code, out)
+	}
+}
+
+// unbotch report --github, as the GitHub Action runs it: the step's job summary gets why it
+// failed, added after what earlier steps wrote, and the log gets one annotation.
+func TestReportGitHub(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh")
+	}
+	port := testkit.Busy(t)
+	dir := testkit.Setup(t, map[string]string{"bin/npm": "#!/bin/sh\necho \"npm error \\`npm ci\\` can only install packages when your package.json and " +
+		"package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with \\`npm install\\` before continuing.\" >&2\nexit 1\n"})
+	os.Chmod(filepath.Join(dir, "bin", "npm"), 0o755)
+	summary := filepath.Join(dir, "summary.md")
+	os.WriteFile(summary, []byte("earlier step\n"), 0o644)
+	t.Setenv("GITHUB_STEP_SUMMARY", summary)
+	t.Setenv("GITHUB_WORKSPACE", dir)
+	t.Setenv("PATH", filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	read := func() string { b, _ := os.ReadFile(summary); return string(b) }
+
+	// The error is on stdout, and sh isn't a tool whose stdout unbotch always keeps.
+	busy := fmt.Sprintf("port %d is already in use", port)
+	out, code, _ := testkit.RunIn(t, dir, "report", "--github", "sh", "-c",
+		fmt.Sprintf(`echo "Error: listen EADDRINUSE: address already in use 127.0.0.1:%d"; exit 1`, port))
+	s := read()
+	if code != 1 || !strings.Contains(out, "::error title=unbotch::"+busy) {
+		t.Errorf("exit %d, output:\n%s", code, out)
+	}
+	for _, w := range []string{"earlier step\n" + githubHead, "**" + busy + "**", "- checked: ", "<details>", "Explained by [unbotch]"} {
+		if !strings.Contains(s, w) {
+			t.Errorf("missing %q in the summary:\n%s", w, s)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "unbotch-report.md")); err == nil {
+		t.Error("wrote unbotch-report.md as well")
+	}
+
+	// A rule that looks at the command (npm ci) still finds it inside a script.
+	out, _, _ = testkit.RunIn(t, dir, "report", "--github", "bash", "-ec", "cd . && CI=1 npm ci\nnpm test")
+	if !strings.Contains(out, "::error title=unbotch::package-lock.json doesn't match package.json") {
+		t.Errorf("npm ci inside a script:\n%s", out)
+	}
+
+	// An error no rule knows gets no annotation, and a step that passes adds nothing.
+	out, code, _ = testkit.RunIn(t, dir, "report", "--github", "sh", "-c", "echo something odd happened; exit 3")
+	if code != 3 || strings.Contains(out, "::error") || !strings.Contains(read(), "unbotch doesn't recognise this error") {
+		t.Errorf("unknown error, exit %d:\n%s\nsummary:\n%s", code, out, read())
+	}
+	before := read()
+	if _, code, _ = testkit.RunIn(t, dir, "report", "--github", "sh", "-c", "exit 0"); code != 0 || read() != before {
+		t.Errorf("a passing step changed the summary (exit %d):\n%s", code, read())
+	}
+
+	// --out writes where it's told, and leaves a file unbotch didn't write alone.
+	if _, code, _ = testkit.RunIn(t, dir, "report", "--out", "why.md", "sh", "-c", "exit 4"); code != 4 {
+		t.Errorf("--out: exit %d", code)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "why.md")); !strings.HasPrefix(string(b), reportHead) {
+		t.Errorf("--out wrote:\n%s", b)
+	}
+	os.WriteFile(filepath.Join(dir, "notes.md"), []byte("mine\n"), 0o644)
+	if _, code, _ = testkit.RunIn(t, dir, "report", "--out", "notes.md", "sh", "-c", "exit 4"); code != 2 {
+		t.Errorf("--out over the user's file: exit %d", code)
+	}
+}
+
+func TestAnnotation(t *testing.T) {
+	ws := t.TempDir()
+	t.Setenv("GITHUB_WORKSPACE", ws)
+	d := &checks.Diagnosis{Cause: "50% of it, on two\nlines", File: filepath.Join(ws, "src", "a,b.js"), Line: 3}
+	if got, want := annotation(d, nil), "::error file=src/a%2Cb.js,line=3,title=unbotch::50%25 of it, on two%0Alines"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	d.File = filepath.Join(filepath.Dir(ws), "elsewhere.js") // outside the checkout: no file
+	if got := annotation(d, nil); got != "::error title=unbotch::50%25 of it, on two%0Alines" {
+		t.Errorf("outside the workspace: %s", got)
+	}
+	if got := annotation(&checks.Diagnosis{Cause: "I don't recognise this error, so I won't guess"}, nil); got != "" {
+		t.Errorf("unknown error: %s", got)
+	}
+}
+
+// A package and its version (ms@2.1.3) looks like an email address, but a version isn't a
+// domain: npm's "Missing: ms@2.1.3 from lock file" stays readable. Real addresses still go.
+func TestRedactKeepsPackageVersions(t *testing.T) {
+	for _, keep := range []string{"npm error Missing: ms@2.1.3 from lock file", "added @scope/pkg@1.0.0", "lodash@4.17.21",
+		"react@18.2.0-rc.1", "typescript@5.4.0-beta"} {
+		if got, n := redact(keep, nil); got != keep || n.names != 0 {
+			t.Errorf("%q became %q", keep, got)
+		}
+	}
+	for _, addr := range []string{"someone@example.com", "first.last+ci@mail.example.co.uk", "dev@163.com"} {
+		if got, _ := redact("commit by <"+addr+">", nil); strings.Contains(got, addr) || !strings.Contains(got, "<email>") {
+			t.Errorf("%s not redacted: %q", addr, got)
+		}
+	}
+}
+
+// Settings of a part in its own folder are secrets too, and a Python variable's value is left out.
+func TestReportNestedEnvAndValues(t *testing.T) {
+	py := checks.Python()
+	if !checks.Has(py) {
+		t.Skip("python not installed")
+	}
+	dir := testkit.Setup(t, map[string]string{"server/.env": "STRIPE=whatever-long-value\n",
+		"app.py": "import sys\nprint('using whatever-long-value', file=sys.stderr)\ncard = '4242424242424242'\nprint(card + 1)\n"})
+	out, _, _ := testkit.RunIn(t, dir, "report", "app.py")
+	b, err := os.ReadFile(filepath.Join(dir, "unbotch-report.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(b); strings.Contains(s, "whatever-long-value") || strings.Contains(s, "4242424242424242") || !strings.Contains(s, "card was a value of type str") {
+		t.Errorf("the report:\n%s", s)
+	}
+	if !strings.Contains(out, "card was '4242424242424242'") {
+		t.Errorf("the terminal still shows it:\n%s", out)
 	}
 }

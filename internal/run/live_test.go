@@ -14,6 +14,10 @@ import (
 
 // Real output from dev servers that keep running after an error.
 var liveErrors = []struct{ name, out, want string }{
+	// next dev (Next.js 16.5.3) logs these and keeps serving.
+	{"next image host", "⨯ Error: Invalid src prop (https://cdn.example.com/a.png) on `next/image`, hostname \"cdn.example.com\" is not configured under images in your `next.config.js`\nSee more info: https://nextjs.org/docs/messages/next-image-unconfigured-host\n GET / 500 in 292ms\n", "cdn.example.com isn't listed"},
+	{"next alias", "⨯ ./app/page.js:3:1\nModule not found: Can't resolve '@/lib/utils'\n", "@/ path alias"},
+	{"next fs in the browser", "⨯ ./lib/read.js:1:1\nModule not found: Can't resolve 'fs'\n", `Node's "fs" module`},
 	{"nodemon crash", "/app/server.js:3\n    throw new Error('boom')\n    ^\n\nError: boom\n    at Object.<anonymous> (/app/server.js:3:11)\n[nodemon] app crashed - waiting for file changes before starting...\n", "nodemon"},
 	{"vite import", "3:14:07 PM [vite] Internal server error: Failed to resolve import \"./Hedaer\" from \"src/App.jsx\". Does the file exist?\n  Plugin: vite:import-analysis\n  File: /app/src/App.jsx:2:19\n", "can't build"},
 	{"webpack", "Failed to compile.\n\nModule not found: Error: Can't resolve './Hedaer' in '/app/src'\nERROR in ./src/App.js 5:0-30\n", "can't build"},
@@ -159,5 +163,21 @@ func TestMongooseUndefinedAddress(t *testing.T) {
 	}
 	if d := liveDiagnosis(&rules.Target{Lang: "node"}, testkit.MongooseUndefined+"\n"); d == nil {
 		t.Errorf("seen while it runs too")
+	}
+}
+
+// uvicorn --reload keeps running when the app it loads can't import a package (real output,
+// FastAPI's first steps, with uvicorn installed for the user and fastapi not installed).
+func TestLiveReloaderMissingModule(t *testing.T) {
+	testkit.InDir(t, testkit.Setup(t, map[string]string{"requirements.txt": "fastapi[standard]\n",
+		"main.py": "from fastapi import FastAPI\n\napp = FastAPI()\n"}))
+	out := "INFO:     Will watch for changes in these directories: ['/tmp/try/fastapi-hello']\n" +
+		"INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)\n" +
+		"INFO:     Started reloader process [27457] using StatReload\nProcess SpawnProcess-1:\nTraceback (most recent call last):\n" +
+		"  File \"/tmp/try/fastapi-hello/main.py\", line 1, in <module>\n    from fastapi import FastAPI\n" +
+		"ModuleNotFoundError: No module named 'fastapi'\n"
+	d := liveDiagnosis(&rules.Target{Lang: "python", Cmd: []string{"python3", "-m", "uvicorn", "main:app", "--reload"}}, out)
+	if d == nil || !strings.Contains(d.Cause, "fastapi") || len(d.Fixes) == 0 || d.Fixes[0].Does != checks.Installs {
+		t.Fatalf("want the requirements install while it runs:\n%s", upkit.DiagText(d))
 	}
 }

@@ -151,7 +151,7 @@ func TestRealServicesCtrlC(t *testing.T) {
 	os.WriteFile(filepath.Join(root, "api", "a.js"), []byte("console.log('api up'); setInterval(() => {}, 1000)\n"), 0o644)
 	cfg := t.TempDir()
 	t.Setenv("UNBOTCH_CONFIG_DIR", cfg)
-	if err := plan.Trust(root, plan.PlanHash(runmd)); err != nil {
+	if err := plan.Trust(root, plan.TrustHash(root, runmd)); err != nil {
 		t.Fatal(err)
 	}
 	// script gives unbotch a real terminal, so it can ask; "y" answers the one question.
@@ -259,7 +259,7 @@ Promise.all([reach(port(env.MONGODB_URI)), reach(port(env.S3_ENDPOINT))]).then((
 	os.WriteFile(filepath.Join(root, "RUN.md"), []byte(runmd), 0o644)
 	cfg := t.TempDir()
 	t.Setenv("UNBOTCH_CONFIG_DIR", cfg)
-	if err := plan.Trust(root, plan.PlanHash(runmd)); err != nil {
+	if err := plan.Trust(root, plan.TrustHash(root, runmd)); err != nil {
 		t.Fatal(err)
 	}
 	c := exec.Command("script", "-qec", testkit.Bin()+" up", "/dev/null")
@@ -416,7 +416,7 @@ func TestRealCtrlCWhileStartingServices(t *testing.T) {
 			os.WriteFile(filepath.Join(root, "api", "a.js"), []byte("setInterval(() => {}, 1000)\n"), 0o644)
 			cfg := t.TempDir()
 			t.Setenv("UNBOTCH_CONFIG_DIR", cfg)
-			if err := plan.Trust(root, plan.PlanHash(runmd)); err != nil {
+			if err := plan.Trust(root, plan.TrustHash(root, runmd)); err != nil {
 				t.Fatal(err)
 			}
 			cmd := exec.Command("script", "-qec", testkit.Bin()+" up", "/dev/null")

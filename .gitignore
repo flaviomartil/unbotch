@@ -3,3 +3,4 @@
 try-it/**/node_modules/
 try-it/**/.env
 try-it/**/.venv/
+__pycache__/

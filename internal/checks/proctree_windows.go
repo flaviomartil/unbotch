@@ -45,3 +45,21 @@ func started(pid int) int64 {
 	}
 	return c.Nanoseconds()
 }
+
+// stillRunning tells whether any of pids is still running.
+func stillRunning(pids map[int]bool) bool {
+	const queryLimited, stillActive = 0x1000, 259 // PROCESS_QUERY_LIMITED_INFORMATION, STILL_ACTIVE
+	for pid := range pids {
+		h, err := syscall.OpenProcess(queryLimited, false, uint32(pid))
+		if err != nil {
+			continue
+		}
+		var code uint32
+		err = syscall.GetExitCodeProcess(h, &code)
+		syscall.CloseHandle(h)
+		if err == nil && code == stillActive {
+			return true
+		}
+	}
+	return false
+}

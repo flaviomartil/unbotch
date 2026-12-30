@@ -32,7 +32,7 @@ func TestConsoleCtrlCWhileStartingServices(t *testing.T) {
 				"docker-compose.yml": testkit.KeepCompose(app)})
 			cfg := t.TempDir()
 			t.Setenv("UNBOTCH_CONFIG_DIR", cfg)
-			if err := plan.Trust(dir, plan.PlanHash(runmd)); err != nil {
+			if err := plan.Trust(dir, plan.TrustHash(dir, runmd)); err != nil {
 				t.Fatal(err)
 			}
 			project := filepath.Base(dir)

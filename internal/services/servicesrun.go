@@ -522,7 +522,8 @@ func (s svcStart) startContainer(root string) {
 		}
 		if strings.HasPrefix(inspectState(s.container), "running") {
 			term.Say(term.Dim("services: " + s.container + " is already running"))
-			s.waitReady(s.container, s.container, s.needs[0].Service, s.port, s.target, s.secretEnv)
+			s.waitReady(s.container, s.container, s.needs[0].Service, s.port, s.inPort(), s.secretEnv)
+			s.sayPage()
 			return
 		}
 		if !s.run.begin(startedSvc{container: s.container}) {
@@ -536,7 +537,8 @@ func (s svcStart) startContainer(root string) {
 			return
 		}
 	default:
-		if l, err := docker(nil, "volume", "inspect", "-f", `{{index .Labels "made-by"}}`, s.volume); err == nil && strings.TrimSpace(l) != "unbotch" {
+		if s.volume == "" { // it keeps no data
+		} else if l, err := docker(nil, "volume", "inspect", "-f", `{{index .Labels "made-by"}}`, s.volume); err == nil && strings.TrimSpace(l) != "unbotch" {
 			term.Say(term.Yellow("services: ") + fmt.Sprintf("a volume named %s already exists, and unbotch didn't make it: unbotch won't put a database in it. Start %s yourself, on port %d.", s.volume, s.labels(), s.port))
 			return
 		} else if err != nil {
@@ -556,7 +558,45 @@ func (s svcStart) startContainer(root string) {
 			return
 		}
 	}
-	s.waitReady(s.container, s.container, s.needs[0].Service, s.port, s.target, s.secretEnv)
+	s.waitReady(s.container, s.container, s.needs[0].Service, s.port, s.inPort(), s.secretEnv)
+	s.makeBuckets()
+	s.sayPage()
+}
+
+// makeBuckets makes the S3 buckets the app's settings name, those that aren't there yet: without
+// its bucket, an app's first upload fails.
+func (s svcStart) makeBuckets() {
+	if len(s.buckets) == 0 || !strings.HasPrefix(inspectState(s.container), "running") {
+		return
+	}
+	for _, b := range s.buckets {
+		dir := s.dataDir + "/" + b
+		if _, err := docker(nil, "exec", s.container, "test", "-d", dir); err == nil {
+			continue
+		}
+		if out, err := docker(nil, "exec", s.container, "mkdir", dir); err != nil {
+			term.Say(term.Yellow("services: ") + "couldn't make the bucket " + b + ": " + lastLines(failText(out, err), 1))
+			continue
+		}
+		term.Say(term.Dim("services: made the bucket " + b + ", which the app's settings name"))
+	}
+}
+
+// inPort is where a ready check asks inside the container: the service's own port, or for
+// Kafka the listener that answers inside it.
+func (s svcStart) inPort() int {
+	if s.needs[0].Service == "kafka" {
+		return kafkaInside
+	}
+	return s.target
+}
+
+// sayPage gives the address of the web page a started service serves, like Mailpit's inbox,
+// when its port is published.
+func (s svcStart) sayPage() {
+	if s.ui > 0 && strings.HasPrefix(inspectState(s.container), "running") && checks.ContainsInt(hostPorts(s.container, s.ui), s.ui) {
+		term.Say(term.Dim(fmt.Sprintf("services: %s: http://127.0.0.1:%d", s.uiName, s.ui)))
+	}
 }
 
 // scrub takes login values out of text.
@@ -616,12 +656,27 @@ func loginCommands(kind string, login []string) (env []string, cmds [][]string) 
 		for _, c := range []string{"mysql", "mariadb"} {
 			cmds = append(cmds, []string{"sh", "-c", `MYSQL_PWD="$UNBOTCH_LOGIN_PASS" ` + c + ` -h 127.0.0.1 -u "$UNBOTCH_LOGIN_USER" -e "select 1"`})
 		}
+	case "rabbitmq":
+		user, pass = val("RABBITMQ_DEFAULT_USER"), val("RABBITMQ_DEFAULT_PASS")
+		if pass == "" {
+			return nil, nil
+		}
+		cmds = [][]string{{"sh", "-c", `rabbitmqctl -q authenticate_user "$UNBOTCH_LOGIN_USER" "$UNBOTCH_LOGIN_PASS"`}}
 	case "redis":
 		pass = val("REDIS_PASSWORD")
 		if pass == "" {
 			return nil, nil
 		}
 		cmds = [][]string{{"sh", "-c", `REDISCLI_AUTH="$UNBOTCH_LOGIN_PASS" redis-cli ping | grep -q PONG`}}
+	case "clickhouse":
+		user, pass = val("CLICKHOUSE_USER"), val("CLICKHOUSE_PASSWORD")
+		if pass == "" {
+			return nil, nil
+		}
+		if user == "" {
+			user = "default"
+		}
+		cmds = [][]string{{"sh", "-c", `CLICKHOUSE_PASSWORD="$UNBOTCH_LOGIN_PASS" clickhouse-client -u "$UNBOTCH_LOGIN_USER" -q "select 1"`}}
 	default:
 		return nil, nil
 	}
@@ -633,7 +688,11 @@ func loginCommands(kind string, login []string) (env []string, cmds [][]string) 
 // app's port answering (port 0: its running state). A one-shot service that exits with 0 has
 // done its job. Then it tries the app's login details.
 func (s svcStart) waitReady(label, id, kind string, port, inPort int, login []string) {
-	deadline := time.Now().Add(serviceWait)
+	wait := serviceWait
+	if s.kind == "container" && containerImages[kind].slow && os.Getenv("UNBOTCH_SERVICE_WAIT") == "" {
+		wait *= 2
+	}
+	deadline := time.Now().Add(wait)
 	said := false
 	noTool := "" // the tools to ask it with that its image doesn't have
 	for {
@@ -645,15 +704,16 @@ func (s svcStart) waitReady(label, id, kind string, port, inPort int, login []st
 			term.Say(term.Green("services: ") + label + " ran and finished (exit 0): done")
 			return
 		case state == "exited" || state == "dead":
-			out := dockerLogs(id)
-			term.Say(term.Red("services: ") + label + " stopped with exit " + code + ":\n" + scrub(out, login))
+			sayStopped(label, id, code, login)
 			return
 		case health == "healthy":
 			ok = true
+		case health == "starting" && port > 0 && readyPage[kind] != "": // some images look at themselves only once in a while
+			ok = pageAnswers(kind, port)
 		case health == "starting" || health == "unhealthy":
 		case state == "running" && readyCommands(kind, inPort) != nil && noTool == "":
 			var known bool
-			if ok, known, _ = askInside(nil, id, readyCommands(kind, inPort)); !known {
+			if ok, known, _ = askInside(nil, id, readyCommands(kind, inPort), execUser(kind)...); !known {
 				noTool = toolNames(readyCommands(kind, inPort))
 				continue // the port, then, at once
 			}
@@ -662,24 +722,24 @@ func (s svcStart) waitReady(label, id, kind string, port, inPort int, login []st
 			return
 		case state == "running" && port < 0:
 		case state == "running":
-			ok = port == 0 || checks.Listening("127.0.0.1:"+strconv.Itoa(port))
+			ok = port == 0 || checks.Listening("127.0.0.1:"+strconv.Itoa(port)) && (readyPage[kind] == "" || pageAnswers(kind, port))
 		}
 		if ok {
 			break
 		}
 		if time.Now().After(deadline) {
 			if port < 0 {
-				term.Say(term.Yellow("services: ") + fmt.Sprintf("%s is still running after %s; if it's a one-time job, it hasn't finished", label, serviceWait))
+				term.Say(term.Yellow("services: ") + fmt.Sprintf("%s is still running after %s; if it's a one-time job, it hasn't finished", label, wait))
 				return
 			}
 			if noTool != "" {
-				term.Say(term.Yellow("services: ") + fmt.Sprintf("%s doesn't answer on port %d after %s, and its image has no %s to ask it more; the app may fail to connect", label, port, serviceWait, noTool))
+				term.Say(term.Yellow("services: ") + fmt.Sprintf("%s doesn't answer on port %d after %s, and its image has no %s to ask it more; the app may fail to connect", label, port, wait, noTool))
 				return
 			}
-			term.Say(term.Yellow("services: ") + fmt.Sprintf("%s still isn't ready after %s; the app may fail to connect", label, serviceWait))
+			term.Say(term.Yellow("services: ") + fmt.Sprintf("%s still isn't ready after %s; the app may fail to connect", label, wait))
 			return
 		}
-		if !said && time.Until(deadline) < serviceWait-5*time.Second {
+		if !said && time.Until(deadline) < wait-5*time.Second {
 			said = true
 			term.Say(term.Dim("services: waiting for " + label + " to accept commands..."))
 		}
@@ -698,8 +758,13 @@ func (s svcStart) waitReady(label, id, kind string, port, inPort int, login []st
 		var said string
 		// A few tries: some images restart once after setting up their first user.
 		for try := 0; try < loginTries; try++ {
-			if ok, known, said = askInside(env, id, cmds, "-e", "UNBOTCH_LOGIN_USER", "-e", "UNBOTCH_LOGIN_PASS"); ok || !known {
+			if ok, known, said = askInside(env, id, cmds, append(execUser(kind), "-e", "UNBOTCH_LOGIN_USER", "-e", "UNBOTCH_LOGIN_PASS")...); ok || !known {
 				break
+			}
+			// The first setup can answer, and the container stop before the real start.
+			if st := strings.Fields(inspectState(id) + " - -"); st[0] == "exited" || st[0] == "dead" {
+				sayStopped(label, id, st[1], login)
+				return
 			}
 			select {
 			case <-s.run.stopping():
@@ -725,6 +790,11 @@ func (s svcStart) waitReady(label, id, kind string, port, inPort int, login []st
 		}
 	}
 	term.Say(term.Green("services: ") + ready)
+}
+
+// sayStopped says that a container ended by itself, with the end of its log.
+func sayStopped(label, id, code string, login []string) {
+	term.Say(term.Red("services: ") + label + " stopped with exit " + code + ":\n" + scrub(dockerLogs(id), login))
 }
 
 // StopServices stops what this run started, by container id, and nothing else: not what was

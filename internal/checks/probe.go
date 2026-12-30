@@ -226,6 +226,10 @@ func describeOwner(d *Diagnosis, port int, o *owner, names []string) {
 		who += fmt.Sprintf(", as the Windows service %q", o.service)
 		d.Check("%s", who)
 		d.Advise("stop it from an admin PowerShell: Stop-Service '%s'", o.service)
+	case o.pid == 4 && strings.EqualFold(o.name, "System"): // http.sys, which serves IIS and others
+		d.Check("Windows itself is listening on it, for a program that uses its built-in web server, often IIS")
+		d.Advise("if it's IIS, stop it from an administrator terminal: iisreset /stop")
+		d.Advise("to see who uses it: netsh http show servicestate")
 	case dockerProcs[ToolName(o.name)]:
 		d.Check("%s: that's Docker, holding the port for a container", who)
 		if c := containerNames(dockerPS(port)); c != "" {
@@ -238,9 +242,9 @@ func describeOwner(d *Diagnosis, port int, o *owner, names []string) {
 		d.Check("%s", who)
 		if why := cantStop(o); why != "" {
 			d.Check("%s", why)
-		} else {
-			d.Fixes = append(d.Fixes, stopFix(port, o))
+			return
 		}
+		d.Fixes = append(d.Fixes, stopFix(port, o))
 		if runtime.GOOS == "windows" {
 			d.Advise("if you don't need it: taskkill /PID %d /F", o.pid)
 		} else {

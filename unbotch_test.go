@@ -76,6 +76,9 @@ var cases = []tcase{
 var linuxOnly = map[string]bool{"c needs -lm": true, "dry run changes nothing": true, "c segfault": true,
 	"c use after free crash": true, "cpp missing include": true}
 
+// installs are the cases whose fix downloads packages.
+var installs = map[string]bool{"py missing package declared": true, "node deps not installed": true}
+
 func TestCases(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -107,7 +110,11 @@ func TestCases(t *testing.T) {
 					t.Skipf("no race detector here (it needs cgo): %v\n%s", err, out)
 				}
 			}
-			out, code, took := testkit.RunIn(t, dir, strings.Fields(c.args)...)
+			run := testkit.RunIn
+			if installs[c.name] {
+				run = testkit.RunYes // an install is asked about, even with -y
+			}
+			out, code, took := run(t, dir, strings.Fields(c.args)...)
 			t.Logf("exit %d in %s\n%s", code, took.Round(time.Millisecond), out)
 			if code != c.exit && !(c.exit == -1 && code != 0) {
 				t.Errorf("exit code %d, want %d", code, c.exit)

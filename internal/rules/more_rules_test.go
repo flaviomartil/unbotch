@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -51,6 +52,7 @@ var moreCases = []ruleCase{
 	{name: "python cert", lang: "python", out: "requests.exceptions.SSLError: HTTPSConnectionPool(host='api.example.com', port=443): Max retries exceeded with url: / (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1006)')))\n", want: "REQUESTS_CA_BUNDLE", fix: ""},
 	{name: "go cert", lang: "go", out: "Get \"https://api.example.com\": tls: failed to verify certificate: x509: certificate signed by unknown authority\n", want: "don't turn certificate checks off", fix: ""},
 	{name: "docker pull access denied", lang: "", out: "Unable to find image 'acme/api:latest' locally\ndocker: Error response from daemon: pull access denied for acme/api, repository does not exist or may require 'docker login'\n", want: "docker login", fix: ""},
+	{name: "minio is gone from docker hub", lang: "", out: "Error response from daemon: pull access denied for minio/minio, repository does not exist or may require 'docker login'\n", want: "gone from Docker Hub", fix: ""},
 	{name: "docker pull access denied compose build", lang: "", out: "Unable to find image 'acme/api:latest' locally\ndocker: Error response from daemon: pull access denied for acme/api, repository does not exist or may require 'docker login'\n", want: "docker compose build", fix: "", files: map[string]string{"docker-compose.yml": "services:\n  api:\n    image: acme/api:latest\n    build: .\n"}},
 	{name: "docker pull access denied compose build variable", lang: "", out: "Unable to find image 'acme/api:latest' locally\ndocker: Error response from daemon: pull access denied for acme/api, repository does not exist or may require 'docker login'\n", want: "docker compose build", fix: "", files: map[string]string{"docker-compose.yml": "services:\n  api:\n    image: acme/api:${TAG:-latest}\n    build: .\n"}},
 	{name: "docker pull access denied other registry", lang: "", out: "Unable to find image 'ghcr.io/acme/api:latest' locally\ndocker: Error response from daemon: pull access denied for ghcr.io/acme/api, repository does not exist or may require 'docker login'\n", want: "docker login ghcr.io", fix: ""},
@@ -198,7 +200,7 @@ func TestRuleDockerPortAllocated(t *testing.T) {
 	p := strconv.Itoa(testkit.FreePort(t))
 	out := "Error response from daemon: driver failed programming external connectivity on endpoint shop-db-1: Bind for 0.0.0.0:" + p + " failed: port is already allocated\n"
 	d := Diagnose(&Target{Cmd: []string{"docker", "compose", "up"}}, &Result{Exit: 1, Out: out})
-	if !strings.Contains(d.Cause, "port "+p+" was busy a moment ago") {
+	if !strings.Contains(d.Cause, "port "+p+" was taken, but it's free") {
 		t.Errorf("%+v", d)
 	}
 }
@@ -240,7 +242,8 @@ func TestWatchLimitAndVendoringSafety(t *testing.T) {
 	out := "Error: ENOSPC: System limit for number of file watchers reached, watch '/home/me/shop/src'\n    at FSWatcher.<computed> (node:internal/fs/watchers:247:19)\n"
 	tg := &Target{Lang: "node", Cmd: []string{"npm", "run", "dev"}}
 	d := Diagnose(tg, &Result{Exit: 1, Out: out})
-	if strings.Contains(d.Cause, "disk is full") || len(d.Fixes) == 0 || !d.Fixes[0].Safe {
+	// Only Linux can check its limit. Elsewhere nothing confirms the cause, so the fix is asked about.
+	if strings.Contains(d.Cause, "disk is full") || len(d.Fixes) == 0 || d.Fixes[0].Safe != (runtime.GOOS == "linux") {
 		t.Fatalf("want a safe polling fix, got %q %+v", d.Cause, d.Fixes)
 	}
 	if err := d.Fixes[0].Apply(); err != nil || !tg.HasEnv("CHOKIDAR_USEPOLLING") || !tg.HasEnv("WATCHPACK_POLLING") {

@@ -122,10 +122,47 @@ Or, on any system, no Go needed, pick the file for your computer:
 | Linux on ARM | [linux-arm64](https://github.com/pritam-ago/unbotch/releases/latest/download/unbotch-linux-arm64.tar.gz) |
 
 It's a terminal tool, so don't double-click it: unpack it, open a terminal in
-that folder and run `.\unbotch -v` (Windows) or `./unbotch -v`. The file isn't
-signed, so Windows may warn you and macOS may block it. The
-[website](https://pritam-ago.github.io/unbotch/#install) has the steps for each
-system, and how to put it on your PATH.
+that folder and run it. The file isn't signed, so Windows may warn you and macOS
+may block it. The steps for each system are below.
+
+### Steps for each system
+
+**Windows**, with the .zip:
+
+1. Right-click the .zip and choose **Extract All**.
+2. Open the new folder, then the `unbotch-v0.9.0-windows-amd64` folder inside it (`arm64` on ARM). Right-click an empty spot there and choose **Open in Terminal**.
+3. Run `.\unbotch -v`. It answers `unbotch 0.9.0`.
+
+To run it from any folder, paste this in the same terminal, then open a new one and run `unbotch -v`:
+
+    mkdir ~\bin -Force; move unbotch.exe ~\bin
+    [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$HOME\bin", 'User')
+
+Windows may warn you, because the file isn't signed.
+
+**Mac**, with the .tar.gz:
+
+1. Double-click the .tar.gz in Downloads. That only unpacks it (Safari may have done it already).
+2. Open **Terminal**, type `cd` and a space, drag the new folder into the window and press Return.
+3. Run `./unbotch -v`. It answers `unbotch 0.9.0`.
+
+If macOS blocks it, because the file isn't signed: click Done. Open System Settings › Privacy &
+Security, scroll down to Security and click **Open Anyway** (it's there for about an hour), then
+enter your login password. Run `./unbotch -v` again and click **Open**.
+
+To run it from any folder:
+
+    sudo mkdir -p /usr/local/bin && sudo mv unbotch /usr/local/bin/
+
+**Linux**, with the .tar.gz:
+
+1. Right-click the .tar.gz and choose **Extract Here**, or run `tar -xzf unbotch-*.tar.gz`.
+2. Open a terminal in the new folder, or `cd` into it.
+3. Run `./unbotch -v`. It answers `unbotch 0.9.0`.
+
+To run it from any folder:
+
+    sudo mv unbotch /usr/local/bin/
 
 To check a binary download by hand, compare its hash with the line in the
 release's `SHA256SUMS`: run `sha256sum <file>` on Linux, `shasum -a 256 <file>`
@@ -135,23 +172,63 @@ Or with Go 1.22+:
 
     go install github.com/pritam-ago/unbotch@latest
 
-Status: early. The latest release is 0.6.0: [release notes and checksums](https://github.com/pritam-ago/unbotch/releases/latest).
+Status: early. The latest release is 0.9.0: [release notes and checksums](https://github.com/pritam-ago/unbotch/releases/latest).
 
 ## Main commands
 
     unbotch [file or command]   run it; if it fails, diagnose, fix, run again
-    unbotch up [part]           start every Node and Go part of a project, in order
+    unbotch up [part]           start every part of a project, in order
     unbotch plan                how to run this project, worked out from its files
     unbotch init                write that plan as RUN.md
     unbotch report app.py       write unbotch-report.md to share, secrets removed
+    unbotch doctor              check this machine: runtimes, PATH, Docker, busy ports
+    unbotch explain "error..."  what an error means, with no program to run
+    unbotch setup [folder]      (experimental) install what a project needs, through your package manager
 
-`-y` applies safe fixes without asking; `-n` only diagnoses.
+`-y` applies fixes that change only this run, like a port or a variable, without asking (installs still ask); `-n` only diagnoses. `--learn` is beginner mode: it
+adds a plain line for each word that may be new, like PATH, a port or a lockfile.
+
+## Use it in CI
+
+The [unbotch GitHub Action](https://github.com/marketplace/actions/unbotch) runs a step, and
+when it fails, writes why in the job summary and marks the line that broke. It needs no token
+or permissions, and a step that passes adds nothing:
+
+    - uses: pritam-ago/unbotch-action@v1
+      with:
+        run: npm test
+
+It explains setup failures, like an out-of-date lock file or a missing environment variable,
+not a failing test. It runs on Linux and macOS runners.
 
 ## What it fixes
 
 Packages declared but not installed, a `.env` nothing loaded, a busy port, the
 wrong Python, missing linker flags, steps like `npm rebuild`. For Python,
 JavaScript, TypeScript, Go, Java, C, C++ and basic Rust.
+
+## What it covers
+
+| Language | Diagnoses errors | `unbotch plan` reads | `unbotch up` starts |
+| --- | --- | --- | --- |
+| JavaScript, TypeScript | Yes, most rules | Next.js, Vite, Create React App, Express, NestJS, Fastify, Koa, Angular, Vue, Nuxt, Svelte, Gatsby; npm, yarn, pnpm, Bun | Yes |
+| Go | Yes, most rules | Main packages and the services they use | Yes |
+| Python | Yes | Django, FastAPI, Flask; pip, uv, Poetry, Pipenv | Yes |
+| Java, Kotlin | Some | Maven, Gradle, Spring Boot | Yes |
+| C, C++ | Crashes and builds | CMake, a Makefile run target | Not yet |
+| Rust | Compile errors, a missing linker or OpenSSL, an old Rust | Cargo | Yes |
+| Ruby | Bundler, Rails start-up, common crashes | Rails, Sinatra, Rack, Jekyll | Yes |
+| PHP | Composer, Laravel start-up, missing extensions | Laravel, `public/index.php`, `index.php` | Yes |
+| C#, F# (.NET) | Compile errors, NuGet, a missing SDK or runtime, start-up crashes | ASP.NET Core, Blazor, Aspire, console apps | Yes |
+| Deno | Not yet | Not yet | Not yet |
+
+Services `unbotch up` can start in a container of its own: MongoDB, PostgreSQL, MySQL, Redis,
+RabbitMQ, Kafka, Elasticsearch, NATS, Meilisearch, Memcached, Mailpit (for mail), S3 storage,
+ClickHouse, Qdrant, SQL Server, Cassandra, Neo4j, CouchDB, ArangoDB, SurrealDB, DynamoDB, InfluxDB,
+OpenSearch, Typesense, Weaviate, Chroma, MQTT, Temporal, LocalStack, Vault, Consul, etcd, ZooKeeper
+and Gotenberg. Anything else, from the project's compose file. Want one of the "not yet"s?
+[Adding a language](docs/adding-a-language.md) lists the pieces, and the [issues labelled by language](https://github.com/pritam-ago/unbotch/issues?q=is%3Aopen+label%3Atracking)
+say what's being worked on.
 
 ## What it explains
 
@@ -160,15 +237,19 @@ fix, like a wrong database password or Docker not running. When no rule knows
 an error, it shows the first error line, and what changed since the program last
 worked (packages, tool versions, .env names, commits), as facts, not a guess.
 
-How often is it right? On [100 common setup problems](docs/problems.md), broken
-on purpose: of 62 it worked on, it fixed or explained 51, and was wrong once. Of
-28 it never saw, it fixed or explained only 10, and was wrong 3 times.
+How often is it right? On [100 common setup problems](docs/problems.md): of 62 its
+rules were written for, it fixed or explained 59, and was wrong once. Of 28 held
+back, scored before any rule was written for them, it fixed or explained only 13,
+and was wrong 3 times. Three of those have rules now, so that set no longer shows
+how it does on problems it hasn't seen. Some problems were caused for real; most
+replay the real error text, and "explained" means the answer had a word a right
+answer needs, not that a person judged it.
 
 ## What it can't do
 
 - Start a service without asking. `unbotch up`
   offers to start what a project needs: with the project's compose file, or a
-  new container for MongoDB, PostgreSQL, MySQL or Redis. The question names
+  new container for one of the services above. The question names
   everything that will start, including what those depend on. Ctrl+C at any
   moment, even while they start, stops what it started.
 - Replace or remove a container or volume. A container that exists but can't
@@ -176,16 +257,17 @@ on purpose: of 62 it worked on, it fixed or explained 51, and was wrong once. Of
   you can do. A command it suggests that could replace one carries a warning
   saying what would be lost. When it ends, it stops what it started and nothing
   else.
-- Run parts that aren't Node or Go with `unbotch up`.
+- Run parts that aren't Node, Go, Python, Java, Rust, Ruby, PHP or .NET with `unbotch up`.
 - Always read a project right: on 30 public projects it had never seen, its plan
-  was fully right for 13.
+  was fully right for 13. With 30 projects, the true rate could be anywhere from
+  27% to 61%. On 36 harder ones (larger, or in Ruby, PHP and
+  .NET) it was fully right for 6, before the fixes that followed.
 - Notice a wrong answer, or recognise every error. It never edits your code.
 
 ## How it works
 
 No LLM inside: plain rules, each with a test, then a check on your machine.
-Nothing is sent anywhere. It installs packages your project already lists, and
-asks before installing anything else.
+Nothing is sent anywhere. It asks before it installs anything.
 
 ## Did it help?
 
@@ -200,4 +282,9 @@ with the error text, and it can become a rule.
 - [Scores](docs/scores/README.md): 30 plans and three runs on real projects, judged
 - [Problems](docs/problems.md): 100 common setup problems, and what unbotch does
 - [Contributing](CONTRIBUTING.md): adding a rule
+- [Changelog](CHANGELOG.md): what changed in each release
+- [Security](SECURITY.md): reporting a problem privately
+- [Code of conduct](CODE_OF_CONDUCT.md)
 - License: MIT
+
+Made by [Vikas Pritam (coldpacket)](https://www.vikaspritam.dev)

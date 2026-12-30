@@ -9,6 +9,11 @@ asked about), please [open an issue](https://github.com/pritam-ago/unbotch/issue
 agree on it before you spend the time. Small rules and fixes can go straight to a
 pull request.
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+Adding a language or framework? [docs/adding-a-language.md](docs/adding-a-language.md)
+lists every piece and where it lives.
+
 ## What makes a good rule
 
 - **It starts from real error text**, copied from a real run, not written from
@@ -18,7 +23,8 @@ pull request.
   found.
 - **Its fix is small and honest.** A fix marked `Safe` changes only this run: an
   environment variable, a flag. Anything that downloads, deletes or changes a
-  file is asked about, even with `-y`. unbotch never edits source code, and never
+  file is asked about, even with `-y`: leave `Safe` out, and say what it does in `Does`
+  (`checks.Installs`, or your own words). A test lists every safe fix. unbotch never edits source code, and never
   deletes your files.
 - **It explains when it can't fix.** A rule with no fix and a clear sentence
   of advice is still a good rule.
@@ -37,6 +43,11 @@ In `internal/rules/`:
 A rule is a function `func(t *Target, r *Result) *checks.Diagnosis`. It reads the
 program's output in `r.Out` and returns a `Diagnosis`, or `nil` if the error
 isn't its business. The first rule that returns one wins.
+
+Rules are asked about the error the program stopped on before anything it printed earlier
+(`crash.go` cuts the output in two), so a warning it coped with isn't taken for the cause. If
+your rule's error text is something programs often log and survive, add a program that does so
+to `decoys` in `crash_test.go`.
 
 ## A full example, step by step
 
@@ -147,6 +158,25 @@ Run the tests again; both pass:
 
 CI runs these on Windows, Linux and macOS. In the pull request, paste the real
 error text and say where it came from (tool and version).
+
+### 6. Its page on the site
+
+Every problem in [docs/problems.md](docs/problems.md) that unbotch fixes or explains has
+a page under [site/errors/](https://pritam-ago.github.io/unbotch/errors/), so people who
+search the error text find the fix. If your rule makes a problem score `FIXED` or
+`EXPLAINED` in the break test, add its entry to `tools/errorpages/errors.py`: the cause,
+the fix by hand, and what unbotch does, in plain words. Say only what the score shows.
+Then rebuild the pages and commit `site/`:
+
+    python3 tools/errorpages/build.py .
+
+The same command rebuilds the rest of the site from the repo: the doc pages, the search index,
+the release notes (from `CHANGELOG.md` and `docs/releases/`) and the home page's lists of
+languages and services (from `tools/errorpages/covers.py`).
+
+CI checks both: the `error-pages` job fails if `site/` wasn't rebuilt, and the `break`
+job fails if a problem is now fixed or explained with no page, or a page says more or
+less than its score.
 
 ## Errors in programs that keep running
 

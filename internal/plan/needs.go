@@ -68,10 +68,73 @@ var serviceKinds = []struct {
 	{"kafka", []string{"kafka"}, []string{"kafka", "cp-kafka", "redpanda"}},
 	{"elasticsearch", nil, []string{"elasticsearch", "opensearch"}},
 	{"nats", []string{"nats"}, []string{"nats"}},
-	{"s3", []string{"s3"}, []string{"minio"}},
+	{"s3", []string{"s3"}, []string{"minio", "versitygw", "rustfs"}},
 	{"mail", []string{"smtp", "smtps"}, []string{"mailpit", "mailhog"}},
 	{"memcached", []string{"memcached", "memcache"}, []string{"memcached"}},
 	{"meilisearch", nil, []string{"meilisearch"}},
+	{"clickhouse", []string{"clickhouse"}, []string{"clickhouse-server", "clickhouse"}},
+	{"qdrant", nil, []string{"qdrant"}},
+	{"sqlserver", []string{"sqlserver", "mssql"}, []string{"server", "azure-sql-edge"}}, // mcr.microsoft.com/mssql/server
+	{"cassandra", []string{"cassandra"}, []string{"cassandra", "scylla"}},
+	{"neo4j", []string{"neo4j", "bolt", "neo4j+s", "bolt+s"}, []string{"neo4j"}},
+	{"couchdb", []string{"couchdb"}, []string{"couchdb"}},
+	{"mqtt", []string{"mqtt", "mqtts"}, []string{"eclipse-mosquitto", "mosquitto", "emqx"}},
+	{"typesense", nil, []string{"typesense"}},
+	{"influxdb", []string{"influxdb"}, []string{"influxdb"}},
+	{"etcd", []string{"etcd"}, []string{"etcd"}},
+	{"consul", []string{"consul"}, []string{"consul"}},
+	{"vault", nil, []string{"vault"}},
+	{"localstack", nil, []string{"localstack", "localstack-pro"}},
+	{"temporal", nil, []string{"temporal", "auto-setup"}},
+	{"arangodb", nil, []string{"arangodb"}},
+	{"zookeeper", []string{"zookeeper"}, []string{"zookeeper", "cp-zookeeper"}},
+	{"weaviate", nil, []string{"weaviate"}},
+	{"chroma", nil, []string{"chroma"}},
+	{"dynamodb", nil, []string{"dynamodb-local"}},
+	{"surrealdb", nil, []string{"surrealdb"}},
+	{"gotenberg", nil, []string{"gotenberg"}},
+}
+
+// sharedPort are services whose usual port many programs of a project's own use too (3000, 8000,
+// 8080): the port alone says nothing about them.
+var sharedPort = map[string]bool{"weaviate": true, "chroma": true, "dynamodb": true, "surrealdb": true, "gotenberg": true}
+
+// namedServices are services an http or ws address belongs to when its setting's name says so,
+// like WEAVIATE_URL.
+var namedServices = []struct {
+	name *regexp.Regexp
+	svc  string
+}{
+	{regexp.MustCompile(`(?i)LOCALSTACK`), "localstack"},
+	{regexp.MustCompile(`(?i)DYNAMO`), "dynamodb"},
+	{regexp.MustCompile(`(?i)S3|MINIO|BUCKET`), "s3"},
+	{regexp.MustCompile(`(?i)WEAVIATE`), "weaviate"},
+	{regexp.MustCompile(`(?i)CHROMA(?:DB)?_`), "chroma"},
+	{regexp.MustCompile(`(?i)SURREAL`), "surrealdb"},
+	{regexp.MustCompile(`(?i)GOTENBERG`), "gotenberg"},
+	{regexp.MustCompile(`(?i)TYPESENSE`), "typesense"},
+	{regexp.MustCompile(`(?i)INFLUX`), "influxdb"},
+	{regexp.MustCompile(`(?i)COUCH(?:DB)?_`), "couchdb"},
+	{regexp.MustCompile(`(?i)ARANGO`), "arangodb"},
+}
+
+// namedService is the service a setting's name says an http address is for, or "".
+func namedService(key, scheme string, host string, port int) string {
+	if scheme != "http" && scheme != "https" && scheme != "ws" && scheme != "wss" {
+		return ""
+	}
+	if port == 4566 && localHost(host) {
+		return "localstack" // it answers for S3, DynamoDB and the rest of AWS
+	}
+	for _, n := range namedServices {
+		if n.name.MatchString(key) {
+			if n.svc != "s3" && port == 0 && !localHost(host) {
+				return "" // a hosted one: nothing to check or start
+			}
+			return n.svc
+		}
+	}
+	return ""
 }
 
 func serviceOfScheme(scheme string) string {
@@ -99,10 +162,13 @@ func serviceOfImage(image string) string {
 	return ""
 }
 
+// ServiceOfImage names the service a container image runs, like "postgres" for postgres:16, or "".
+func ServiceOfImage(image string) string { return serviceOfImage(image) }
+
 // serviceAtPort names the service a port usually belongs to, or "".
 func serviceAtPort(port int) string {
 	for _, s := range checks.SortedKeys(ServicePort) {
-		if ServicePort[s] == strconv.Itoa(port) {
+		if ServicePort[s] == strconv.Itoa(port) && !sharedPort[s] {
 			return s
 		}
 	}
@@ -139,16 +205,19 @@ func addressesIn(s, keyHint string) []Need {
 	for _, m := range urlAddr.FindAllStringSubmatch(s, -1) {
 		scheme, host := strings.ToLower(m[1]), m[2]
 		port, _ := strconv.Atoi(m[3])
+		if placeholderHost.MatchString(host) {
+			continue
+		}
 		svc := serviceOfScheme(scheme)
 		byPort := false
-		if svc == "" && regexp.MustCompile(`(?i)S3|MINIO|BUCKET`).MatchString(keyHint) && (scheme == "http" || scheme == "https") {
-			svc = "s3"
+		if svc == "" {
+			svc = namedService(keyHint, scheme, host, port)
 		}
 		if svc == "" {
 			if port == 0 {
 				continue
 			}
-			if svc, byPort = serviceAtPort(port), true; svc == "" {
+			if svc, byPort = serviceAtPort(port), true; svc == "" || !speaksHTTP(svc, scheme) {
 				continue
 			}
 		}
@@ -181,6 +250,16 @@ func addressesIn(s, keyHint string) []Need {
 	}
 	return found
 }
+
+// speaksHTTP: an http address on a service's usual port is that service only when it speaks HTTP.
+// Port 9000 is many programs' own, so it takes a setting's name to say S3.
+func speaksHTTP(svc, scheme string) bool {
+	return (scheme != "http" && scheme != "https") || httpServices[svc]
+}
+
+// httpServices speak HTTP on a port of their own.
+var httpServices = map[string]bool{"elasticsearch": true, "meilisearch": true, "clickhouse": true, "qdrant": true, "couchdb": true,
+	"typesense": true, "influxdb": true, "etcd": true, "consul": true, "vault": true, "localstack": true, "arangodb": true}
 
 // envEntry is one line of a .env file.
 type envEntry struct {
@@ -254,7 +333,10 @@ func FindNeeds(root, dir string, names []string, partPorts []int) []Need {
 		if len(entries) == 0 {
 			continue
 		}
-		hosts := map[string]envEntry{}
+		hosts, env := map[string]envEntry{}, map[string]string{}
+		for _, e := range entries {
+			env[e.Key] = e.Value
+		}
 		for _, e := range entries {
 			for _, n := range addressesIn(e.Value, e.Key) {
 				n.From = fmt.Sprintf("%s:%d %s", rel(f), e.line, e.Key)
@@ -274,6 +356,9 @@ func FindNeeds(root, dir string, names []string, partPorts []int) []Need {
 			if svc == "" {
 				continue
 			}
+			if uses, laravel := laravelUses(env, svc); laravel && !uses {
+				continue
+			}
 			n := Need{Service: svc, Port: port, ByPort: true, From: fmt.Sprintf("%s:%d %s and %s", rel(f), h.line, h.Key, e.Key)}
 			if !localHost(h.Value) {
 				n.Remote, n.Host = true, strings.ToLower(h.Value)
@@ -281,6 +366,10 @@ func FindNeeds(root, dir string, names []string, partPorts []int) []Need {
 			add(n)
 		}
 		break
+	}
+
+	for _, n := range connectionNeeds(root, dir) {
+		add(n)
 	}
 
 	// 2. Default addresses in the source, for what .env didn't say.
@@ -315,6 +404,15 @@ func FindNeeds(root, dir string, names []string, partPorts []int) []Need {
 
 var sourceExts = []string{".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx", ".go", ".py"}
 
+// dockerRunner is a helper that runs the program against a container, like dockerRunMysql.ts.
+var dockerRunner = regexp.MustCompile(`(?i)^(?:test)?docker\w*\.[jt]s$`)
+
+// placeholderHost is a host written to show the form of an address: postgres://user:password@host:5432/db.
+var placeholderHost = regexp.MustCompile(`(?i)^(?:host|hostname|your[-_.]?host(?:name)?)$`)
+
+// pluginDir holds one file per outside system a program can talk to: none of them is a need.
+var pluginDir = regexp.MustCompile(`^(?:engines|plugins|connectors|integrations|adapters|providers|datasources)$`)
+
 // sourceAddresses finds service addresses written in quotes in a part's source, three folders
 // deep, outside tests and dependencies.
 func sourceAddresses(dir string, found func(file string, line int, n Need)) {
@@ -325,12 +423,12 @@ func sourceAddresses(dir string, found func(file string, line int, n Need)) {
 		}
 		rel, _ := filepath.Rel(dir, p)
 		if e.IsDir() {
-			if p != dir && (scanSkip[e.Name()] || strings.HasPrefix(e.Name(), ".") || strings.Count(filepath.ToSlash(rel), "/") >= 2) {
+			if p != dir && (scanSkip[e.Name()] || strings.HasPrefix(e.Name(), ".") || strings.Count(filepath.ToSlash(rel), "/") >= 2 || otherProgram(dir, p) || pluginDir.MatchString(e.Name())) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if !checks.Contains(sourceExts, filepath.Ext(p)) || testFile.MatchString(e.Name()) {
+		if !checks.Contains(sourceExts, filepath.Ext(p)) || testFile.MatchString(e.Name()) || dockerRunner.MatchString(e.Name()) {
 			return nil
 		}
 		if st, _ := e.Info(); st == nil || st.Size() > 512<<10 {
@@ -339,7 +437,7 @@ func sourceAddresses(dir string, found func(file string, line int, n Need)) {
 		for i, l := range checks.ReadLines(p) {
 			var ns []Need
 			for _, m := range quoted.FindAllStringSubmatch(l, -1) {
-				ns = append(ns, addressesIn(m[1], "")...)
+				ns = append(ns, addressesIn(m[1], l[:strings.Index(l, m[1])])...)
 			}
 			if len(ns) == 0 {
 				ns = addressesIn(l, "") // { host: 'localhost', port: 1025 }
@@ -351,6 +449,13 @@ func sourceAddresses(dir string, found func(file string, line int, n Need)) {
 		}
 		return nil
 	})
+}
+
+// otherProgram: sub has a program of its own in another language, like a Python project's
+// frontend. Its addresses are its own needs.
+func otherProgram(dir, sub string) bool {
+	node := func(d string) bool { return checks.Exists(filepath.Join(d, "package.json")) }
+	return node(sub) && !node(dir) || checks.Exists(filepath.Join(sub, "go.mod")) && !checks.Exists(filepath.Join(dir, "go.mod"))
 }
 
 // onlyByPair keeps what a whole line gave only when it's a host and port pair.
@@ -445,7 +550,7 @@ func ReadCompose(file string) []ComposeSvc {
 			continue
 		}
 		if inDeps {
-			if ind <= depsIndent {
+			if ind < depsIndent || ind == depsIndent && !strings.HasPrefix(body, "- ") { // a list may sit level with its key
 				inDeps = false
 			} else {
 				if depIndent < 0 {
@@ -459,7 +564,7 @@ func ReadCompose(file string) []ComposeSvc {
 				continue
 			}
 		}
-		if inPorts && ind <= portsIndent {
+		if inPorts && (ind < portsIndent || ind == portsIndent && !strings.HasPrefix(body, "- ")) {
 			inPorts, long = false, nil
 		}
 		if k, v, _ := strings.Cut(body, ":"); !inPorts && k == "depends_on" {
@@ -472,7 +577,7 @@ func ReadCompose(file string) []ComposeSvc {
 			}
 			continue
 		}
-		if inPorts && ind <= portsIndent {
+		if inPorts && (ind < portsIndent || ind == portsIndent && !strings.HasPrefix(body, "- ")) {
 			inPorts, long = false, nil
 		}
 		k, v, _ := strings.Cut(body, ":")
@@ -641,12 +746,23 @@ func partPorts(parts []*Part) []int {
 func placeNeeds(root string, pl *Plan) {
 	ports := partPorts(pl.Parts)
 	for _, p := range pl.Parts {
+		if buildsAssets(p, pl.Parts) {
+			p.Needs, p.Remote = nil, nil
+			delete(p.Why, "needs")
+			continue
+		}
+		located := map[string]bool{}
+		for _, n := range FindNeeds(root, p.Folder, nil, ports) {
+			located[n.Service] = true
+		}
+		settleOptional(root, p, located)
 		ns := FindNeeds(root, p.Folder, p.Needs, ports)
 		old := p.Why["needs"]
 		p.Needs, p.Remote = nil, nil
-		var why []string
+		var why, whyRemote []string
 		for _, n := range ns {
 			if n.Remote {
+				whyRemote = append(whyRemote, n.From)
 				r := fmt.Sprintf("%s at %s:%d", n.Service, n.Host, n.Port)
 				if n.Compose != "" {
 					r += " (a service in " + n.Compose + ")"
@@ -664,13 +780,24 @@ func placeNeeds(root string, pl *Plan) {
 			}
 		}
 		if old != "" {
-			why = append([]string{old}, why...)
+			var first []string // the ones without a line, unless one with a line says the same
+			for _, o := range strings.Split(old, "; ") {
+				file, key, _ := strings.Cut(o, " ")
+				same := false
+				for _, w := range why {
+					same = same || key != "" && strings.HasPrefix(w, file+":") && strings.HasSuffix(w, " "+key)
+				}
+				if !same {
+					first = append(first, o)
+				}
+			}
+			why = append(first, why...)
 		}
 		if len(p.Needs) > 0 {
 			p.guess("needs", strings.Join(why, "; "))
 		}
 		if len(p.Remote) > 0 {
-			p.guess("remote", "its .env")
+			p.guess("remote", strings.Join(whyRemote, "; "))
 		}
 	}
 }
@@ -680,6 +807,9 @@ func NeedsOf(p *UpPart, all []*UpPart) []Need {
 	var parts []*Part
 	for _, q := range all {
 		parts = append(parts, q.Part)
+	}
+	if len(p.Needs) == 0 && buildsAssets(p.Part, parts) {
+		return nil
 	}
 	var names []string
 	for _, n := range p.Needs {
@@ -707,7 +837,12 @@ func NeedsOf(p *UpPart, all []*UpPart) []Need {
 
 var ServiceNames = map[string]string{"postgres": "PostgreSQL", "mysql": "MySQL", "redis": "Redis", "mongodb": "MongoDB",
 	"rabbitmq": "RabbitMQ", "kafka": "Kafka", "elasticsearch": "Elasticsearch", "nats": "NATS",
-	"s3": "MinIO/S3 storage", "mail": "Mailpit/MailHog (mail)", "memcached": "Memcached", "meilisearch": "Meilisearch"}
+	"s3": "MinIO/S3 storage", "mail": "Mailpit/MailHog (mail)", "memcached": "Memcached", "meilisearch": "Meilisearch",
+	"clickhouse": "ClickHouse", "qdrant": "Qdrant", "sqlserver": "SQL Server",
+	"cassandra": "Cassandra", "neo4j": "Neo4j", "couchdb": "CouchDB", "mqtt": "an MQTT broker (Mosquitto)", "typesense": "Typesense",
+	"influxdb": "InfluxDB", "etcd": "etcd", "consul": "Consul", "vault": "Vault", "localstack": "LocalStack (AWS)", "temporal": "Temporal",
+	"arangodb": "ArangoDB", "zookeeper": "ZooKeeper", "weaviate": "Weaviate", "chroma": "Chroma", "dynamodb": "DynamoDB",
+	"surrealdb": "SurrealDB", "gotenberg": "Gotenberg"}
 
 // PortFor is the port of c that serves kind: its usual one, or its only one.
 func (c ComposeSvc) PortFor(kind string) (ComposePort, bool) {

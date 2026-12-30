@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/pritam-ago/unbotch/internal/checks"
@@ -45,8 +46,24 @@ func mark(p *plan.UpPart, what string) {
 // lockFile is the file whose change means the dependencies changed.
 func lockFile(p *plan.UpPart) string {
 	names := []string{"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "package.json"}
-	if p.Kind == "go" {
+	switch p.Kind {
+	case "go":
 		names = []string{"go.sum", "go.mod"}
+	case "ruby":
+		names = []string{"Gemfile.lock", "Gemfile"}
+	case "dotnet":
+		names = []string{"packages.lock.json"}
+		fs, _ := filepath.Glob(filepath.Join(p.Dir, "*.*proj"))
+		for _, f := range fs {
+			names = append(names, filepath.Base(f))
+		}
+	case "php":
+		names = []string{"composer.lock", "composer.json"}
+	case "python":
+		names = []string{"uv.lock", "poetry.lock", "Pipfile.lock", "Pipfile", "pyproject.toml", "setup.py"}
+		if _, f, ok := strings.Cut(p.Install, "-r "); ok { // pip install -r requirements/dev.txt
+			names = append([]string{strings.Fields(f + " x")[0]}, names...)
+		}
 	}
 	for _, n := range names {
 		if f := filepath.Join(p.Dir, n); checks.Exists(f) {
@@ -60,6 +77,12 @@ func lockFile(p *plan.UpPart) string {
 func needsInstall(p *plan.UpPart) (bool, string) {
 	if p.Kind == "node" && !checks.Exists(filepath.Join(p.Dir, "node_modules")) {
 		return true, "node_modules is missing"
+	}
+	if p.Kind == "php" && !checks.Exists(filepath.Join(p.Dir, "vendor")) {
+		return true, "vendor is missing"
+	}
+	if p.Venv != "" && !checks.Exists(filepath.Join(p.Venv, "pyvenv.cfg")) {
+		return true, "there's no virtual environment yet"
 	}
 	m, err := os.Stat(marker(p, "install"))
 	if err != nil {
@@ -80,6 +103,9 @@ func preparePart(p *plan.UpPart) bool {
 		if need, why := needsInstall(p); !need {
 			plan.UpSay(p, "install", term.Dim(why))
 		} else {
+			if !makeVenv(p) {
+				return false
+			}
 			plan.UpSay(p, "install", p.Install+term.Dim("  ("+why+")"))
 			if out, err := stepOutAs(p, "install", p.Install); err != nil && !installAgain(p, out) {
 				plan.UpSay(p, "install", term.Red("failed, so it won't run"))
@@ -88,11 +114,15 @@ func preparePart(p *plan.UpPart) bool {
 			mark(p, "install")
 		}
 	}
+	var waiting []string
 	for _, s := range p.Setup {
-		if checks.Exists(marker(p, "setup "+s)) {
-			continue
+		if !checks.Exists(marker(p, "setup "+s)) {
+			waiting = append(waiting, s)
 		}
-		if term.Questions.Confirm(p.Name+": run the one-time setup step "+s+"?") != term.Yes {
+	}
+	all := setupAll(p, waiting)
+	for _, s := range waiting {
+		if !all && term.Questions.Confirm(p.Name+": run the one-time setup step "+s+"?") != term.Yes {
 			plan.UpSay(p, "setup", term.Yellow("skipped: ")+s)
 			continue
 		}

@@ -15,7 +15,12 @@ var goServices = map[string]string{"github.com/lib/pq": "postgres", "github.com/
 	"github.com/redis/go-redis": "redis", "github.com/go-redis/redis": "redis", "github.com/gomodule/redigo": "redis",
 	"github.com/rabbitmq/amqp091-go": "rabbitmq", "github.com/streadway/amqp": "rabbitmq", "github.com/segmentio/kafka-go": "kafka",
 	"github.com/IBM/sarama": "kafka", "github.com/Shopify/sarama": "kafka", "github.com/nats-io/nats.go": "nats",
-	"gorm/dialects/mysql": "mysql", "gorm/dialects/postgres": "postgres"}
+	"gorm/dialects/mysql": "mysql", "gorm/dialects/postgres": "postgres", "github.com/elastic/go-elasticsearch": "elasticsearch",
+	"github.com/meilisearch/meilisearch-go": "meilisearch", "github.com/bradfitz/gomemcache": "memcached",
+	"github.com/ClickHouse/clickhouse-go": "clickhouse", "github.com/qdrant/go-client": "qdrant", "github.com/opensearch-project/opensearch-go": "elasticsearch",
+	"github.com/microsoft/go-mssqldb": "sqlserver", "gorm.io/driver/sqlserver": "sqlserver", "github.com/gocql/gocql": "cassandra",
+	"github.com/neo4j/neo4j-go-driver": "neo4j", "github.com/eclipse/paho.mqtt.golang": "mqtt", "github.com/typesense/typesense-go": "typesense",
+	"github.com/influxdata/influxdb-client-go": "influxdb", "go.temporal.io/sdk": "temporal", "github.com/arangodb/go-driver": "arangodb"}
 
 var goListen = regexp.MustCompile(`(?:ListenAndServe(?:TLS)?|Listen|\.Run|\.Start|Addr\s*:)\(?\s*"[^"]*:(\d{2,5})"`)
 
@@ -28,9 +33,9 @@ var (
 	goPortConst = regexp.MustCompile(`(?i)\b\w*port\w*\s*(?:int\s*)?=\s*(\d{4,5})\b`)
 )
 
-var goFlagPort = regexp.MustCompile(`flag\.\w+\([^\n]*"(?:port|addr|listen|http)[\w-]*"[^\n]*?"[^"\s]*?:?(\d{2,5})"`)
+var goFlagPort = regexp.MustCompile(`(?:Flags\(\)\.\w+|SetDefault)\("port",(?:\s*"p",)?\s*"?(\d{2,5})|flag\.\w+\([^\n]*"(?:port|addr|listen|http)[\w-]*"[^\n]*?"[^"\s]*?:?(\d{2,5})"`)
 
-var goPortLit = regexp.MustCompile(`(?i)(?:addr|address|host|port|listen)\w*\W[^\n]*?"(?:default:)?[\w.\[\]]*:?(\d{4,5})"`)
+var goPortLit = regexp.MustCompile(`(?i)(?:addr|address|host|port|listen)\w*\W[^\n]*?"(?:default:)?(?:[\w.\[\]]*:)?(\d{4,5})"`)
 
 func anyService(imports string) bool {
 	for path := range goServices {
@@ -114,6 +119,36 @@ func goImports(root, dir string) string {
 var goNotParts = map[string]bool{"testdata": true, "tools": true, "tooling": true, "scripts": true, "hack": true,
 	"examples": true, "example": true, "_examples": true}
 
+// serveName is a urfave/cli or cobra command that starts the server.
+var serveName = regexp.MustCompile(`(?m)^\s*(?:Name|Use):\s*"(web|serve|server)(?: [^"]*)?",`)
+
+// serveCommand is the subcommand that starts a program's server, when it has exactly one: on
+// its own, such a program often only prints its help.
+func serveCommand(root, dir, main, mod string) string {
+	if !strings.Contains(mod, "urfave/cli") && !strings.Contains(mod, "spf13/cobra") {
+		return ""
+	}
+	look := []string{filepath.Join(dir, main)}
+	if main == "." {
+		look = append(look, filepath.Join(dir, "cmd")) // where cobra's generator puts them
+	}
+	found := map[string]string{}
+	for _, d := range look {
+		fs, _ := filepath.Glob(filepath.Join(escapeGlob(filepath.Join(root, d)), "*.go"))
+		for _, f := range fs {
+			if text := readIn(root, d, filepath.Base(f)); strings.Contains(text, "cli.Command{") || strings.Contains(text, "cobra.Command{") {
+				for _, m := range serveName.FindAllStringSubmatch(text, -1) {
+					found[m[1]] = f
+				}
+			}
+		}
+	}
+	if len(found) != 1 {
+		return ""
+	}
+	return checks.SortedKeys(found)[0]
+}
+
 // scanGo makes a part of every main package in the module in dir. go run names it after its folder.
 func scanGo(root, dir string) ([]*Part, bool) {
 	mod := readIn(root, dir, "go.mod")
@@ -150,6 +185,9 @@ func scanGo(root, dir string) ([]*Part, bool) {
 		}
 		return nil
 	})
+	if real := withoutGenerators(root, dir, mains); len(real) > 0 {
+		mains = real
+	}
 	if len(mains) == 0 {
 		return nil, true
 	}
@@ -164,6 +202,10 @@ func scanGo(root, dir string) ([]*Part, bool) {
 		p.guess("build", "go.mod")
 		p.guess("test", "go.mod")
 		p.guess("run", "package main in "+filepath.ToSlash(filepath.Join(dir, m)))
+		if c := serveCommand(root, dir, m, mod); c != "" {
+			p.Run += " " + c
+			p.guess("run", p.Why["run"]+", and its "+c+" command")
+		}
 		direct := regexp.MustCompile(`(?m)^.*// indirect.*$`).ReplaceAllString(mod, "") // what a dependency needs, not this program
 		direct += goImports(root, dir)                                                  // unless the code imports it itself, or through gorm
 		if anyService(goImports(root, dir)) {                                           // the code shows its drivers: follow this program's own imports
@@ -171,24 +213,29 @@ func scanGo(root, dir string) ([]*Part, bool) {
 		}
 		for _, path := range checks.SortedKeys(goServices) {
 			if strings.Contains(direct, path) {
-				p.needFrom(goServices[path], "go.mod requires "+path)
+				p.needPkg(goServices[path], "go.mod requires "+path)
 			}
 		}
 		envNeeds(root, dir, p)
 		mainDir := filepath.ToSlash(filepath.Join(dir, m))
-		if f, l, sub := GrepIn(root, mainDir, 1, []string{".go"}, goListen); f != "" {
+		if f, l, sub := grepPort(root, mainDir, 1, []string{".go"}, goListen); f != "" {
 			p.Port = checks.Atoi(sub[1])
 			p.guess("port", fmt.Sprintf("%s:%d", f, l))
-		} else if f, l, sub := GrepIn(root, mainDir, 1, []string{".go"}, goFlagPort); f != "" {
-			p.Port = checks.Atoi(sub[1])
+		} else if f, l, sub := grepPort(root, mainDir, 1, []string{".go"}, goFlagPort); f != "" {
+			p.Port = checks.Atoi(sub[1] + sub[2])
 			p.guess("port", fmt.Sprintf("%s:%d, a flag's default", f, l))
-		} else if f, l, sub := GrepIn(root, mainDir, 1, []string{".go"}, goPortLit); f != "" {
+		} else if f, l, sub := grepPort(root, mainDir, 1, []string{".go"}, goPortLit); f != "" {
 			p.Port = checks.Atoi(sub[1])
 			p.guess("port", fmt.Sprintf("%s:%d", f, l))
+			n := checks.Atoi(checks.ParseEnvFile(filepath.Join(root, dir, ".env"))["PORT"])
+			if n > 0 && loadsDotenv.MatchString(mod) && strings.Contains(strings.Split(readIn(root, ".", f), "\n")[l-1], `"PORT"`) {
+				p.Port = n // the literal is only what it falls back to
+				p.guess("port", filepath.ToSlash(filepath.Join(dir, ".env"))+" PORT")
+			}
 		} else if f, l, _ := GrepIn(root, mainDir, 1, []string{".go"}, regexp.MustCompile(`\.Run\(\s*\)`)); f != "" && strings.Contains(mod+readIn(root, mainDir, filepath.Base(f)), "gin-gonic/gin") {
 			p.Port = 8080
 			p.guess("port", fmt.Sprintf("gin's default, from %s:%d", f, l))
-		} else if f, l, sub := GrepIn(root, mainDir, 1, configExts, configPort); f != "" {
+		} else if f, l, sub := grepPort(root, mainDir, 1, configExts, configPort); f != "" {
 			p.Port = checks.Atoi(sub[1])
 			p.guess("port", fmt.Sprintf("%s:%d", f, l))
 		} else if n, why := envPort(root, dir); n > 0 {
@@ -200,11 +247,20 @@ func scanGo(root, dir string) ([]*Part, bool) {
 				if re == configPort {
 					exts = configExts
 				}
-				if f, l, sub := GrepIn(root, dir, 3, exts, re); f != "" {
+				if f, l, sub := grepPort(root, dir, 3, exts, re); f != "" {
 					p.Port = checks.Atoi(sub[1])
 					p.guess("port", fmt.Sprintf("%s:%d", f, l))
 					break
 				}
+			}
+		}
+		if p.Port == 0 && len(mains) == 1 {
+			if n, why := configFilePort(root, dir, false); n > 0 {
+				p.Port = n
+				p.guess("port", why)
+			} else if f, l, sub := grepPort(root, dir, 3, []string{".go"}, goAddrLit); f != "" {
+				p.Port = checks.Atoi(sub[1])
+				p.guess("port", fmt.Sprintf("%s:%d", f, l))
 			}
 		}
 		if p.Port > 0 {
@@ -213,6 +269,54 @@ func scanGo(root, dir string) ([]*Part, bool) {
 		parts = append(parts, p)
 	}
 	return parts, false
+}
+
+// goAddrLit is an address to listen on, kept as a default: "127.0.0.1:8080", ":8080".
+// loadsDotenv finds a package that reads .env into the settings.
+var loadsDotenv = regexp.MustCompile(`joho/godotenv|spf13/viper|ilyakaznacheev/cleanenv`)
+
+var goAddrLit = regexp.MustCompile(`"(?:127\.0\.0\.1|0\.0\.0\.0|localhost)?:(\d{4,5})"`)
+
+var goGenerate = regexp.MustCompile(`(?m)^//go:generate\s+go run\s+(?:-\S+\s+)*(\.\S*)`)
+
+// withoutGenerators leaves out the programs go generate runs: they write code, they aren't parts.
+func withoutGenerators(root, dir string, mains []string) []string {
+	gen := map[string]bool{}
+	base := filepath.Join(root, dir)
+	filepath.WalkDir(base, func(p string, e os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if e.IsDir() {
+			if p != base && (scanSkip[e.Name()] || strings.HasPrefix(e.Name(), ".")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") {
+			return nil
+		}
+		src, _ := os.ReadFile(p)
+		for _, m := range goGenerate.FindAllStringSubmatch(string(src), -1) {
+			if rel, err := filepath.Rel(base, filepath.Join(filepath.Dir(p), m[1])); err == nil {
+				gen[strings.TrimSuffix(filepath.ToSlash(rel), ".go")] = true
+			}
+		}
+		return nil
+	})
+	var out []string
+	for _, m := range mains {
+		if strings.HasPrefix(m, "internal/") || strings.Contains(m, "/internal/") {
+			continue // only this module's own code can use it: a helper
+		}
+		if f, _, _ := GrepIn(base, m, 0, []string{".go"}, regexp.MustCompile(`^func main\(\)`)); f == "" {
+			continue // package main with nothing to start, like a file of go:generate lines
+		}
+		if !gen[m] && !(m != "." && gen[m+"/main"]) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // sqliteDefault: the app's settings fall back to SQLite, so a database server is optional.

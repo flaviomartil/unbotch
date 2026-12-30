@@ -151,7 +151,7 @@ func TestScanPython(t *testing.T) {
 		"lib/helpers/__init__.py": "def add(a, b): return a + b\n",
 	}))
 	wantPart(t, partOf(t, pl, "api"), Part{Folder: "api", Install: "pip install -r requirements.txt", Test: "pytest", Run: "uvicorn app.main:api --reload", Port: 8000})
-	wantPart(t, partOf(t, pl, "web"), Part{Folder: "web", Install: "poetry install", Run: "python app.py", Port: 5001})
+	wantPart(t, partOf(t, pl, "web"), Part{Folder: "web", Install: "poetry install", Run: "poetry run python app.py", Port: 5001})
 	if len(pl.Parts) != 2 || len(pl.Libraries) != 1 || pl.Libraries[0] != "lib" {
 		t.Errorf("lib is a library:\n%s\n%v", pl.RunMD(), pl.Libraries)
 	}

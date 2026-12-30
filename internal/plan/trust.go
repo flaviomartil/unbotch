@@ -70,10 +70,23 @@ func Trust(folder, hash string) error {
 	return os.WriteFile(trustFile(), []byte(strings.Join(keep, "\n")+"\n"), 0o600)
 }
 
+// printable shows control characters as escapes, so a command can't hide part of itself.
+func printable(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r < ' ' || r == 0x7f {
+			fmt.Fprintf(&b, "\\x%02x", r)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 // AskTrust shows every command of a new or changed plan and asks before running any.
 // -y doesn't skip it, and without anyone to answer the plan isn't trusted.
 func AskTrust(pl *Plan, folder, text, source string) bool {
-	hash := PlanHash(text)
+	hash := TrustHash(folder, text)
 	if trusted(folder, hash) {
 		return true
 	}
@@ -82,8 +95,18 @@ func AskTrust(pl *Plan, folder, text, source string) bool {
 		for _, f := range p.fields() {
 			switch f[0] {
 			case "install", "setup", "build", "test", "run":
-				term.Say(fmt.Sprintf("  %-10s %-8s %s", p.Name, f[0], f[1]))
+				note := ""
+				if f[0] == "install" && strings.HasPrefix(f[1], "pip ") {
+					note = term.Dim("  (into a virtual environment; .venv is made if there's none)")
+				}
+				term.Say(fmt.Sprintf("  %-10s %-8s %s", p.Name, f[0], printable(f[1])) + note)
 			}
+		}
+	}
+	if m := pl.leadsTo(folder); len(m) > 0 {
+		term.Say(term.Dim("These run scripts from the project:"))
+		for _, k := range checks.SortedKeys(m) {
+			term.Say(term.Dim("  " + k + ": " + printable(m[k])))
 		}
 	}
 	switch term.Questions.Confirm("Run them?") {

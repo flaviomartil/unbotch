@@ -86,7 +86,7 @@ func run(t *rules.Target) *rules.Result {
 	}
 	// These tools print errors on stdout, so we need a copy of it. Everything else
 	// keeps the real terminal for stdout: prompts and progress bars work normally.
-	tee := false
+	tee := t.AllOut
 	switch checks.ToolName(t.Cmd[0]) {
 	case "npm", "npx", "yarn", "pnpm", "bun", "mvn", "mvnw", "gradle", "gradlew", "make":
 		tee = true

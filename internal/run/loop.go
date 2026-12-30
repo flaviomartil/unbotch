@@ -1,6 +1,7 @@
 package run
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/pritam-ago/unbotch/internal/checks"
@@ -20,6 +21,9 @@ func Loop(t *rules.Target, o checks.Options) int {
 		var d *checks.Diagnosis
 		if r.Live != nil && (r.Restart || r.Interrupted) {
 			d = r.Live // found while it ran, and already shown. It has stopped now: offer the fix
+		} else if busy := endedWithoutPort(t, r); busy != nil {
+			d = busy
+			d.Print(0)
 		} else if r.Ok() || r.Interrupted {
 			if r.Ok() || len(t.SeenPorts) > 0 { // it ran fine: remember the project as it is now
 				recordGood(t, toolVersions(t.Lang))
@@ -60,4 +64,22 @@ func Loop(t *rules.Target, o checks.Options) int {
 		applied = append(applied, *fix)
 		term.Say("")
 	}
+}
+
+// endedWithoutPort explains a server that ended with exit 0 and never listened, because the
+// port its code uses is held by another program. Express 5's app.listen passes the error to
+// its callback, so its hello world prints "listening on port 3000" and quietly ends.
+func endedWithoutPort(t *rules.Target, r *rules.Result) *checks.Diagnosis {
+	if !r.Ok() || r.Interrupted || len(t.SeenPorts) > 0 {
+		return nil
+	}
+	port := expectedPort(t)
+	if port == 0 {
+		return nil
+	}
+	d := rules.BusyPort(t, port)
+	if d != nil {
+		d.Cause = fmt.Sprintf("it ended without listening: port %d, which it uses, is held by another program", port)
+	}
+	return d
 }

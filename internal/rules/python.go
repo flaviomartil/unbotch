@@ -73,7 +73,8 @@ func pythonRules(t *Target, r *Result) *checks.Diagnosis {
 		}
 		return d
 	}
-	if m := checks.Find(`(?:ModuleNotFoundError|ImportError): No module named '?([\w.]+)'?`, r.Out); m != nil {
+	// python -m flask says it without the exception's name: "/usr/bin/python3: No module named flask".
+	if m := checks.Find(`(?:ModuleNotFoundError|ImportError|python[\w.]*): No module named '?([\w.]+)'?`, r.Out); m != nil {
 		top := strings.Split(m[1], ".")[0]
 		d := &checks.Diagnosis{Cause: fmt.Sprintf("Python can't find the module %q", m[1])}
 		if f := checks.FindFile(top + ".py"); f != "" {
@@ -82,7 +83,7 @@ func pythonRules(t *Target, r *Result) *checks.Diagnosis {
 			return d
 		}
 		if v := checks.VenvPython(); v != "" && t.pyExe() != v {
-			if _, err := checks.Quiet(20*time.Second, nil, v, "-c", "import "+top); err == nil {
+			if checks.VenvHas(top) { // looked for, not imported: that would run the project's own files
 				d.Check("it's installed in %s, but you ran a different Python", v)
 				d.Fixes = append(d.Fixes, checks.Fix{Desc: "run with the project's virtual environment", Safe: true,
 					Keep:  "activate the environment before running",
@@ -95,25 +96,54 @@ func pythonRules(t *Target, r *Result) *checks.Diagnosis {
 			pkg = p
 			d.Check("the package for %q is called %s", top, p)
 		}
-		if f := declaredPy(pkg); strings.HasSuffix(f, ".txt") {
+		if f := declaredPy(pkg); strings.HasSuffix(f, ".txt") && likelyTypo(pkg, popularPy) != "" {
+			want := likelyTypo(pkg, popularPy)
+			d.Check("%s lists %s, which is one letter off %s, a package people use a lot", f, pkg, want)
+			d.Advise("if you meant %s, fix the name in %s and in the import. Installing %q could fetch a look-alike package made to catch this typo", want, f, pkg)
+		} else if strings.HasSuffix(f, ".txt") {
 			d.Check("%s is listed in %s but isn't installed", pkg, f)
-			d.Fixes = append(d.Fixes, checks.Fix{Desc: "install everything in " + f + " into a virtual environment", Safe: true,
+			d.Fixes = append(d.Fixes, checks.Fix{Desc: "install everything in " + f + " into a virtual environment", Does: checks.Installs,
 				Apply: func() error { return t.pipInstall("-r", f) }})
+			guardInstall(d, "python")
 		} else {
 			// Never auto-install a name that only appears in an error: typos and
 			// made-up package names are a real way to get malware.
 			d.Check("%s isn't in a requirements file", pkg)
+			if f, name, line := reqTypo(pkg); f != "" {
+				d.Check("%s:%d lists %q, which looks like a misspelling of %s", f, line, name, pkg)
+				d.Advise("fix the name on that line to %s, then install the requirements again", pkg)
+				return d
+			}
 			if n := checks.Closest(top, stdlib); n != "" {
 				d.Advise("check the spelling: did you mean %s, which comes with Python?", n)
 				return d // don't offer to install a likely typo
 			}
-			d.Fixes = append(d.Fixes, checks.Fix{Desc: "pip install " + pkg + " into a virtual environment",
+			if want := likelyTypo(top, popularPy); want != "" {
+				d.Check("%q is one letter off %s, a package people use a lot: probably a typo in the import", top, want)
+				d.Advise("fix the import to %s. Installing %q could fetch a look-alike package made to catch this typo", want, pkg)
+				d.Advise("if %s really is the package you want, check it on pypi.org first, then: pip install %s", pkg, pkg)
+				return d
+			}
+			d.Fixes = append(d.Fixes, checks.Fix{Desc: "pip install " + pkg + " into a virtual environment", Does: checks.Installs,
 				Keep:  "add " + pkg + " to requirements.txt",
 				Apply: func() error { return t.pipInstall(pkg) }})
 		}
 		return d
 	}
-	if m := checks.Find(`(?m)^\s*((?:Syntax|Indentation|Tab)Error): (.+)$`, r.Out); m != nil {
+	if m := checks.Find(`No matching distribution found for ([A-Za-z0-9][\w.\-]*)`, r.Out); m != nil {
+		d := &checks.Diagnosis{Cause: "pip can't find a package called " + m[1]}
+		if f, line := reqLine(m[1]); f != "" {
+			d.File, d.Line = f, line
+		}
+		if want := likelyTypo(m[1], popularPy); want != "" {
+			d.Check("%s is one letter off %s, a package people use a lot", m[1], want)
+			d.Advise("fix the name to %s. Don't install a look-alike name you didn't mean: some are made to catch typos", want)
+		} else {
+			d.Advise("check the name on pypi.org; a package can also have no release for this Python version")
+		}
+		return d
+	}
+	if m := checks.Find(`(?m)^\s*((?:Syntax|Indentation|Tab)Error): (.+)$`, r.Out); m != nil && !nodeBuiltinMissing.MatchString(r.Out) && !strings.Contains(r.Out, "\nNode.js v") { // JavaScript's SyntaxError reads the same
 		d := &checks.Diagnosis{Cause: "Python can't read this file: " + m[2]}
 		if strings.Contains(m[2], "Missing parentheses in call to 'print'") {
 			d.Advise("this is Python 2 code. Use print(...)")
@@ -144,7 +174,7 @@ func pythonRules(t *Target, r *Result) *checks.Diagnosis {
 	if r.Py != nil {
 		d.File, d.Line = r.Py.File, r.Py.Line
 		for _, l := range r.Py.Locals {
-			d.Check("when it crashed, %s was %s (%s)", l[0], l[2], l[1])
+			d.CheckValue(l[0], l[1], l[2])
 		}
 	}
 	switch {
@@ -166,23 +196,49 @@ var stdlib = strings.Fields(`argparse asyncio base64 collections copy csv dateti
  string subprocess sys tempfile threading time tkinter typing unittest urllib uuid zipfile`)
 
 func pythonMore(t *Target, r *Result) *checks.Diagnosis {
+	if strings.Contains(r.Out, "No module named 'distutils'") {
+		return noDistutils(t, r)
+	}
 	if regexp.MustCompile(`Microsoft Visual C\+\+ [\d.]+ or greater is required|error: command '[\w./-]*(?:gcc|cc|clang)' failed`).MatchString(r.Out) {
 		pkg := "a package"
 		if m := checks.Find(`Failed building wheel for (\S+)|Failed to build (\S+)`, r.Out); m != nil {
 			pkg = m[1] + m[2]
 		}
 		d := &checks.Diagnosis{Cause: "pip had to build " + pkg + " from source, and that needs a C compiler"}
-		if v, err := checks.Quiet(5*time.Second, nil, checks.Python(), "--version"); err == nil {
-			d.Check("this is %s. A very new Python may not have ready-made packages (wheels) for %s yet", strings.TrimSpace(v), pkg)
+		if v := checks.PythonVersion(checks.Python()); v != "" {
+			d.Check("this is %s. A very new Python may not have ready-made packages (wheels) for %s yet", v, pkg)
 		}
 		d.Advise("install a compiler (Windows: Microsoft C++ Build Tools; Linux: build-essential and python3-dev), or use a Python version %s has wheels for", pkg)
 		return d
 	}
 	if m := checks.Find(`You have (\d+) unapplied migration`, r.Out); m != nil && checks.Exists("manage.py") {
 		d := &checks.Diagnosis{Cause: m[1] + " migrations haven't been applied to the database"}
-		d.Fixes = []checks.Fix{{Desc: "apply them (python manage.py migrate)",
+		d.Fixes = []checks.Fix{{Desc: "apply them (python manage.py migrate)", Does: "changes the database",
 			Apply: func() error { return checks.Loud(checks.Python(), "manage.py", "migrate") }}}
 		return d
 	}
 	return nil
+}
+
+// noDistutils: Python 3.12 removed distutils. setuptools brings a stand-in for it, so older code
+// and packages run again once setuptools is in the environment the program runs in.
+func noDistutils(t *Target, r *Result) *checks.Diagnosis {
+	py := checks.Python()
+	if len(t.Cmd) > 0 && strings.HasPrefix(checks.ToolName(t.Cmd[0]), "python") {
+		py = t.Cmd[0]
+	}
+	d := &checks.Diagnosis{Cause: "Python 3.12 removed distutils, and this code still imports it"}
+	if m := checks.Find(`site-packages[\\/]([A-Za-z0-9_.-]+)[\\/][^\n]*\n\s*(?:from|import) distutils`, r.Out); m != nil {
+		d.Cause = fmt.Sprintf("Python 3.12 removed distutils, and the package %s still imports it", m[1])
+		d.Advise("the lasting fix: upgrade %s, since newer versions don't need distutils", m[1])
+	} else {
+		d.Advise("the lasting fix: use packaging.version instead of distutils.version, and setuptools instead of distutils.core")
+	}
+	if v := checks.PythonVersion(py); v != "" {
+		d.Check("this is %s", v)
+	}
+	d.Fixes = []checks.Fix{{Desc: "install setuptools into this Python (" + py + " -m pip install setuptools), which brings a stand-in for distutils", Does: checks.Installs,
+		Keep:  "undo it with: " + py + " -m pip uninstall setuptools",
+		Apply: func() error { return checks.Loud(py, "-m", "pip", "install", "setuptools") }}}
+	return d
 }
