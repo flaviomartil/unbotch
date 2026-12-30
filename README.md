@@ -100,15 +100,16 @@ checksum; add `-s -- --global` after `sh` for `/usr/local/bin`):
     curl -fsSL https://raw.githubusercontent.com/pritam-ago/unbotch/main/install.sh | sh
 
 To check `install.sh` itself before running it, download it and `SHA256SUMS` from the
-latest release, verify the checksum, then run it:
+latest release, verify the checksum, then run it. This catches a corrupted download, not a
+tampered release, since the checksums are in the same release:
 
     curl -fsSLO https://github.com/pritam-ago/unbotch/releases/latest/download/install.sh
     curl -fsSLO https://github.com/pritam-ago/unbotch/releases/latest/download/SHA256SUMS
-    sha256sum -c --ignore-missing SHA256SUMS
-    sh install.sh
+    sha256sum -c --ignore-missing SHA256SUMS && sh install.sh
 
-On macOS, where `sha256sum` is usually not installed, check the hash with
-`shasum -a 256 install.sh` and compare it with the `install.sh` line in `SHA256SUMS`.
+On macOS, where `sha256sum` is usually not installed:
+
+    grep ' install.sh$' SHA256SUMS | shasum -a 256 -c - && sh install.sh
 
 Or, on any system, no Go needed, pick the file for your computer:
 
