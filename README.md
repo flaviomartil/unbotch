@@ -105,7 +105,7 @@ tampered release, since the checksums are in the same release:
 
     curl -fsSLO https://github.com/pritam-ago/unbotch/releases/latest/download/install.sh
     curl -fsSLO https://github.com/pritam-ago/unbotch/releases/latest/download/SHA256SUMS
-    sha256sum -c --ignore-missing SHA256SUMS && sh install.sh
+    grep ' install.sh$' SHA256SUMS | sha256sum -c - && sh install.sh
 
 On macOS, where `sha256sum` is usually not installed:
 

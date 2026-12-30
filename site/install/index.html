@@ -54,6 +54,7 @@
 <ol><li>Right-click the .tar.gz and choose <strong>Extract Here</strong>, or run <code>tar -xzf unbotch-*.tar.gz</code>.</li><li>Open a terminal in the new folder, or <code>cd</code> into it.</li><li>Run <code>./unbotch -v</code>. It answers <code>unbotch 0.9.0</code>.</li></ol>
 <p>To run it from any folder:</p>
 <pre class="code" tabindex="0"><code>sudo mv unbotch /usr/local/bin/</code></pre>
+<p>To check a binary download by hand, compare its hash with the line in the release&#x27;s <code>SHA256SUMS</code>: run <code>sha256sum &lt;file&gt;</code> on Linux, <code>shasum -a 256 &lt;file&gt;</code> on macOS, or <code>Get-FileHash &lt;file&gt; -Algorithm SHA256</code> in PowerShell on Windows.</p>
 <p>Or with Go 1.22+:</p>
 <pre class="code" tabindex="0"><code>go install github.com/pritam-ago/unbotch@latest</code></pre>
 <p>Status: early. The latest release is 0.9.0: <a href="../releases/">release notes and checksums</a>.</p>
